@@ -21,7 +21,11 @@ from .serializers import (
     AttemptSubmitSerializer, AttemptResultSerializer, CertificationSerializer,
     UserListSerializer, StatsSerializer
 )
-from .utils import generate_certification_files
+from .utils import (
+    generate_certification_files,
+    generate_certification_png,
+    generate_certification_pdf,
+)
 from .permissions import IsAdmin, IsStudent, IsOwnerOrAdmin, IsAdminOrReadOnly, IsStudentOrAdmin
 
 
@@ -569,6 +573,8 @@ class CertificationListView(ListAPIView):
 def certification_png(request, certification_id):
     try:
         certification = Certification.objects.get(id=certification_id, user=request.user)
+        if not certification.png_file or not certification.png_file.storage.exists(certification.png_file.name):
+            generate_certification_png(certification)
         if not certification.png_file:
             return Response({'error': 'Fichier PNG non disponible'}, status=status.HTTP_404_NOT_FOUND)
         
@@ -592,6 +598,8 @@ def certification_png(request, certification_id):
 def certification_pdf(request, certification_id):
     try:
         certification = Certification.objects.get(id=certification_id, user=request.user)
+        if not certification.pdf_file or not certification.pdf_file.storage.exists(certification.pdf_file.name):
+            generate_certification_pdf(certification)
         if not certification.pdf_file:
             return Response({'error': 'Fichier PDF non disponible'}, status=status.HTTP_404_NOT_FOUND)
         

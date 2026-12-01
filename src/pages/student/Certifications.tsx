@@ -1,81 +1,89 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { studentService } from '../../api/services';
 import { Certification } from '../../api/types';
-import { Award, Download, Calendar, ExternalLink, Share2, Medal } from 'lucide-react';
-import { motion } from 'motion/react';
-import { cn } from '../../lib/utils';
+import { normalizeApiList } from '../../utils/studentStats';
+import { Award, Download, Calendar, Search, ArrowRight } from 'lucide-react';
 
 export const Certifications: React.FC = () => {
   const [certs, setCerts] = useState<Certification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [downloading, setDownloading] = useState<{ [key: string]: boolean }>({});
+  const [downloadError, setDownloadError] = useState('');
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
     const fetchCerts = async () => {
       try {
         const data = await studentService.getCertifications();
-        setCerts(data);
-        console.log(data);
+        if (!active) return;
+        setCerts(normalizeApiList<Certification>(data));
       } catch (err: any) {
+        if (!active) return;
         setError(err.message || 'Erreur lors de la récupération des attestations');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchCerts();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleDownloadPNG = async (certId: string) => {
-    setDownloading(prev => ({ ...prev, [certId]: true }));
+  const filteredCerts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return certs;
+    return certs.filter((cert) => cert.quiz_title.toLowerCase().includes(q));
+  }, [certs, searchQuery]);
+
+  const handleDownload = async (cert: Certification, format: 'pdf' | 'png') => {
+    const key = `${cert.id}:${format}`;
+    setDownloadingKey(key);
+    setDownloadError('');
     try {
-      const blob = await studentService.downloadCertificationPNG(certId);
+      const blob =
+        format === 'pdf'
+          ? await studentService.downloadCertificationPDF(cert.id)
+          : await studentService.downloadCertificationPNG(cert.id);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `certification-${certId}.png`;
+      a.download = `certification-${cert.id}.${format}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err: any) {
-      setError(err.message || 'Erreur lors du téléchargement');
+      setDownloadError(err.message || `Erreur lors du téléchargement du fichier ${format.toUpperCase()}`);
     } finally {
-      setDownloading(prev => ({ ...prev, [certId]: false }));
+      setDownloadingKey(null);
     }
   };
 
-  const handleDownloadPDF = async (certId: string) => {
-    setDownloading(prev => ({ ...prev, [certId]: true }));
-    try {
-      const blob = await studentService.downloadCertificationPDF(certId);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `certification-${certId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (err: any) {
-      setError(err.message || 'Erreur lors du téléchargement');
-    } finally {
-      setDownloading(prev => ({ ...prev, [certId]: false }));
-    }
-  };
-
-  if (loading) return (
-    <div className="flex items-center justify-center h-[60vh]">
-      <div className="w-12 h-12 border-4 border-[#2563eb] border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+  if (loading) {
+    return (
+      <div className="space-y-8" aria-busy="true" aria-label="Chargement des certifications">
+        <div className="space-y-2">
+          <div className="h-8 w-56 bg-[#1e293b] rounded-lg animate-pulse" />
+          <div className="h-4 w-80 max-w-full bg-[#1e293b]/70 rounded-lg animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {[0, 1].map((idx) => (
+            <div key={idx} className="h-52 bg-[#1e293b]/60 border border-[#334155]/50 rounded-2xl animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-6 py-4 rounded-xl">
+      <div className="flex items-center justify-center py-20">
+        <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 px-6 py-4 rounded-xl text-sm font-medium max-w-md text-center">
           {error}
         </div>
       </div>
@@ -83,79 +91,139 @@ export const Certifications: React.FC = () => {
   }
 
   return (
-    <div className="space-y-8 sm:space-y-12">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 sm:gap-3">
-           <Medal className="text-[#2563eb]" size={24} />
-           <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white uppercase">Mes Certifications</h1>
+    <div className="space-y-8">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#1e293b]">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc] text-balance">
+            Mes certifications
+          </h1>
+          <p className="text-sm sm:text-base text-[#94a3b8] mt-1">
+            Retrouvez et téléchargez vos attestations officielles délivrées par IT HUB.
+          </p>
         </div>
-        <p className="text-[#64748b] text-sm sm:text-base md:text-lg font-medium tracking-wide">Historique de vos accomplissements et badges obtenus.</p>
+
+        {certs.length > 0 && (
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <div className="relative">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
+              <label htmlFor="cert-search" className="sr-only">Rechercher une certification</label>
+              <input
+                id="cert-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher..."
+                className="w-48 sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
+              />
+            </div>
+            <span className="text-xs font-mono tabular-nums text-[#94a3b8] whitespace-nowrap shrink-0">
+              {certs.length} {certs.length > 1 ? 'titres' : 'titre'}
+            </span>
+          </div>
+        )}
       </header>
 
+      {downloadError && (
+        <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+          {downloadError}
+        </div>
+      )}
+
       {certs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 sm:py-24 md:py-32 bg-[#0a0f1d] rounded-[2rem] sm:rounded-[3rem] border border-[#2563eb10] border-dashed relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-[#2563eb05] to-transparent opacity-50" />
-          <div className="w-20 h-20 sm:w-24 sm:h-24 bg-[#0f172a] border border-[#2563eb10] rounded-2xl sm:rounded-3xl flex items-center justify-center mb-6 sm:mb-8 text-[#2563eb]">
-            <Award size={40} className="animate-pulse" />
+        <div className="bg-[#1e293b]/40 border border-[#334155]/70 rounded-2xl py-16 px-6 text-center">
+          <div className="w-14 h-14 bg-[#1e293b] border border-[#334155] rounded-2xl flex items-center justify-center mx-auto mb-5 text-[#2563eb]">
+            <Award size={28} />
           </div>
-          <h3 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight mb-2 sm:mb-3 text-center px-4">Aucun badge pour le moment</h3>
-          <p className="text-[#64748b] text-sm sm:text-base font-medium mb-8 sm:mb-12 text-center max-w-sm px-4">Relevez le défi de nos quiz pour obtenir vos premières certifications officielles.</p>
-          <button 
+          <h2 className="text-lg sm:text-xl font-bold text-[#f8fafc]">
+            Aucune certification obtenue pour le moment
+          </h2>
+          <p className="text-sm text-[#94a3b8] mt-1.5 max-w-md mx-auto">
+            Validez une évaluation depuis votre tableau de bord pour générer automatiquement votre attestation PDF et PNG.
+          </p>
+          <button
+            type="button"
             onClick={() => navigate('/app/dashboard')}
-            className="bg-[#2563eb] text-white px-6 sm:px-8 md:px-10 py-3 sm:py-4 md:py-5 rounded-xl sm:rounded-2xl font-black uppercase tracking-widest text-xs sm:text-sm shadow-xl shadow-[#2563eb]/20 hover:-translate-y-1 transition-all active:scale-95"
+            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
           >
-            Parcourir les Quizzes
+            <span>Parcourir les évaluations</span>
+            <ArrowRight size={15} />
           </button>
         </div>
+      ) : filteredCerts.length === 0 ? (
+        <div className="bg-[#1e293b]/40 border border-[#334155]/70 rounded-2xl py-14 px-6 text-center">
+          <p className="text-base font-semibold text-[#f8fafc]">Aucune certification trouvée</p>
+          <p className="text-sm text-[#94a3b8] mt-1">Essayez un autre mot-clé.</p>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 md:gap-8">
-          {Array.isArray(certs['results']) && certs['results'].map((cert, idx) => (
-            <motion.div
-              key={cert.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.1 }}
-              className="bg-[#0a0f1d] border border-[#2563eb10] rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] p-4 sm:p-6 md:p-10 flex flex-col sm:flex-row gap-4 sm:gap-6 md:gap-8 items-center group relative overflow-hidden hover:border-[#2563eb40] transition-colors"
-            >
-              <div className="absolute -top-12 -right-12 w-48 h-48 bg-[#2563eb] opacity-5 blur-[100px] pointer-events-none" />
-              
-              <div className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 bg-gradient-to-br from-[#2563eb] to-[#4f46e5] rounded-[1.5rem] sm:rounded-[2rem] flex items-center justify-center shadow-2xl shadow-[#2563eb]/30 shrink-0 transform group-hover:rotate-6 transition-all duration-500 relative">
-                <Award size={48} className="text-white drop-shadow-lg" />
-                <div className="absolute -bottom-2 -right-2 bg-white text-[#2563eb] px-2 sm:px-3 py-1 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-lg">OFFICIEL</div>
-              </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {filteredCerts.map((cert) => {
+            const pdfLoading = downloadingKey === `${cert.id}:pdf`;
+            const pngLoading = downloadingKey === `${cert.id}:png`;
+            const formattedDate = new Date(cert.obtained_date).toLocaleDateString('fr-FR', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            });
 
-              <div className="flex-1 space-y-4 sm:space-y-6 text-center sm:text-left">
-                <div>
-                  <h3 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-white uppercase group-hover:text-[#2563eb] transition-colors leading-tight mb-2">{cert.quiz_title}</h3>
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4 text-[9px] sm:text-[10px] font-black tracking-widest uppercase text-[#64748b]">
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      <Calendar size={12} className="text-[#2563eb]" />
-                      <span>Obtenu le {new Date(cert.obtained_date).toLocaleDateString('fr-FR')}</span>
+            return (
+              <article
+                key={cert.id}
+                className="bg-[#1e293b]/70 border border-[#334155]/80 hover:border-[#2563eb]/60 rounded-2xl p-6 flex flex-col justify-between gap-6 transition-colors duration-150"
+              >
+                <div className="flex items-start gap-4 sm:gap-5">
+                  {/* Visual Certificate Emblem echoing the IT HUB certificate palette */}
+                  <div
+                    aria-hidden="true"
+                    className="w-16 h-20 rounded-xl bg-gradient-to-br from-[#0b1222] via-[#1e40af] to-[#2563eb] border border-[#3b82f6]/30 flex flex-col items-center justify-center shrink-0 relative overflow-hidden"
+                  >
+                    <Award size={26} className="text-[#f8fafc]" />
+                    <span className="mt-1.5 w-8 h-0.5 bg-[#18c7b8] rounded-full" />
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs text-[#94a3b8]">
+                      <span className="font-medium text-[#60a5fa]">IT HUB</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Attestation officielle</span>
                     </div>
+
+                    <h2 className="text-lg font-bold text-[#f8fafc] leading-snug line-clamp-2">
+                      {cert.quiz_title}
+                    </h2>
+
+                    <p className="inline-flex items-center gap-1.5 text-xs text-[#94a3b8] font-mono tabular-nums pt-0.5">
+                      <Calendar size={13} className="text-[#64748b]" />
+                      <span>Délivrée le {formattedDate}</span>
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
+                <div className="flex items-center gap-3 pt-4 border-t border-[#334155]/60">
                   <button
-                    onClick={() => handleDownloadPDF(cert.id)}
-                    disabled={downloading[cert.id]}
-                    className="flex items-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-3 bg-[#2563eb] text-white rounded-xl font-black uppercase text-[9px] sm:text-[10px] tracking-widest transition-all hover:bg-[#1d4ed8] shadow-lg shadow-[#2563eb]/10 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                    type="button"
+                    onClick={() => handleDownload(cert, 'pdf')}
+                    disabled={Boolean(downloadingKey)}
+                    aria-label={`Télécharger le certificat PDF pour ${cert.quiz_title}`}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
                   >
-                    <Download size={12} />
-                    <span>{downloading[cert.id] ? 'Téléchargement...' : 'PDF'}</span>
+                    <Download size={14} />
+                    <span>{pdfLoading ? 'Téléchargement...' : 'Télécharger PDF'}</span>
                   </button>
+
                   <button
-                    onClick={() => handleDownloadPNG(cert.id)}
-                    disabled={downloading[cert.id]}
-                    className="flex items-center gap-1.5 sm:gap-2 px-4 sm:px-6 py-2 sm:py-3 bg-[#0a0f1d] border border-[#2563eb20] text-[#2563eb] rounded-xl font-black uppercase text-[9px] sm:text-[10px] tracking-widest transition-all hover:bg-[#2563eb10] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                    type="button"
+                    onClick={() => handleDownload(cert, 'png')}
+                    disabled={Boolean(downloadingKey)}
+                    aria-label={`Télécharger l'image PNG pour ${cert.quiz_title}`}
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#0b1222] hover:bg-[#1e293b] border border-[#334155] text-[#f8fafc] text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
                   >
-                    <Download size={12} />
-                    <span>{downloading[cert.id] ? 'Téléchargement...' : 'PNG'}</span>
+                    <Download size={14} className="text-[#94a3b8]" />
+                    <span>{pngLoading ? 'En cours...' : 'PNG'}</span>
                   </button>
                 </div>
-              </div>
-            </motion.div>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

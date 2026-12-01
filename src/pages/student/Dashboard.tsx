@@ -1,211 +1,333 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { quizService } from '../../api/services';
-import { Quiz } from '../../api/types';
-import { Play, BookOpen, Star, AlertCircle, CheckCircle2, Calendar, Award, TrendingUp, Clock, Target } from 'lucide-react';
-import { motion } from 'motion/react';
+import { quizService, studentService } from '../../api/services';
+import { Certification, Quiz } from '../../api/types';
+import { Play, Search, BookOpen, Award, ArrowUpRight } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import {
+  computeStudentStats,
+  filterStudentQuizzes,
+  isQuizExpired,
+  normalizeApiList,
+  QuizFilterMode,
+} from '../../utils/studentStats';
+
+const DIFFICULTY_LABELS: Record<string, string> = {
+  easy: 'Débutant',
+  medium: 'Intermédiaire',
+  hard: 'Avancé',
+};
 
 export const Dashboard: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [certifications, setCertifications] = useState<Certification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterMode, setFilterMode] = useState<QuizFilterMode>('all');
   const navigate = useNavigate();
 
   useEffect(() => {
-    const fetchQuizzes = async () => {
+    let active = true;
+    const fetchData = async () => {
       try {
-        const data = await quizService.getQuizzes();
-        setQuizzes(data);
-        console.log(data)
+        const [quizzesData, certsData] = await Promise.all([
+          quizService.getQuizzes(),
+          studentService.getCertifications().catch(() => []),
+        ]);
+        if (!active) return;
+        setQuizzes(normalizeApiList<Quiz>(quizzesData));
+        setCertifications(normalizeApiList<Certification>(certsData));
       } catch (err: any) {
+        if (!active) return;
         setError(err.message || 'Erreur lors de la récupération des quiz');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchQuizzes();
+    fetchData();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const stats = useMemo(
+    () => computeStudentStats(quizzes, certifications),
+    [quizzes, certifications],
+  );
+
+  const filteredQuizzes = useMemo(
+    () => filterStudentQuizzes(quizzes, searchQuery, filterMode),
+    [quizzes, searchQuery, filterMode],
+  );
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="w-12 h-12 border-4 border-[#2563eb] border-t-transparent rounded-full animate-spin" />
+      <div className="space-y-8" aria-busy="true" aria-label="Chargement du tableau de bord">
+        <div className="space-y-2">
+          <div className="h-8 w-64 bg-[#1e293b] rounded-lg animate-pulse" />
+          <div className="h-4 w-96 max-w-full bg-[#1e293b]/70 rounded-lg animate-pulse" />
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="h-28 bg-[#1e293b]/60 border border-[#334155]/50 rounded-2xl animate-pulse" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {[0, 1, 2].map((idx) => (
+            <div key={idx} className="h-60 bg-[#1e293b]/60 border border-[#334155]/50 rounded-2xl animate-pulse" />
+          ))}
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-6 py-4 rounded-xl">
+      <div className="flex items-center justify-center py-20">
+        <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 px-6 py-4 rounded-xl text-sm font-medium max-w-md text-center">
           {error}
         </div>
       </div>
     );
   }
 
-  const isExpired = (dateString: string) => {
-    return new Date(dateString) < new Date();
-  };
+  const statItems = [
+    {
+      label: 'Évaluations actives',
+      value: stats.availableCount,
+      detail: `sur ${stats.totalQuizzes} au total`,
+    },
+    {
+      label: 'Tentatives effectuées',
+      value: stats.totalAttempts,
+      detail: `${stats.attemptedQuizzesCount} quiz entamés`,
+    },
+    {
+      label: 'Certifications obtenues',
+      value: stats.certificationsCount,
+      detail: 'attestations officielles',
+    },
+    {
+      label: 'Taux de validation',
+      value: `${stats.certificationRate}%`,
+      detail: 'parcours complétés',
+    },
+  ];
 
-  // Calculer les statistiques
-  const totalQuizzes = Array.isArray(quizzes['results']) ? quizzes['results'].length : 0;
-  const availableQuizzes = Array.isArray(quizzes['results']) ? quizzes['results'].filter(q => q.is_active && !isExpired(q.expiration_date)).length : 0;
-  const totalAttempts = Array.isArray(quizzes['results']) ? quizzes['results'].reduce((sum, q) => sum + (q.attempts_count || 0), 0) : 0;
-
-  const stats = [
-    {
-      label: 'Quiz Disponibles',
-      value: availableQuizzes,
-      icon: BookOpen,
-      color: 'from-[#2563eb] to-[#60a5fa]',
-      bgColor: 'bg-[#2563eb]/10',
-      borderColor: 'border-[#2563eb]/20'
-    },
-    {
-      label: 'Quiz Complétés',
-      value: totalAttempts,
-      icon: CheckCircle2,
-      color: 'from-emerald-500 to-green-600',
-      bgColor: 'bg-emerald-500/10',
-      borderColor: 'border-emerald-500/20'
-    },
-    {
-      label: 'Certifications',
-      value: 0,
-      icon: Award,
-      color: 'from-amber-500 to-orange-600',
-      bgColor: 'bg-amber-500/10',
-      borderColor: 'border-amber-500/20'
-    },
-    {
-      label: 'Score Moyen',
-      value: '0%',
-      icon: Target,
-      color: 'from-purple-500 to-pink-600',
-      bgColor: 'bg-purple-500/10',
-      borderColor: 'border-purple-500/20'
-    }
+  const filterTabs: Array<{ id: QuizFilterMode; label: string }> = [
+    { id: 'all', label: 'Tous' },
+    { id: 'available', label: 'Disponibles' },
+    { id: 'completed', label: 'Déjà tentés' },
   ];
 
   return (
-    <div className="space-y-8 sm:space-y-10">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white">Tableau de Bord</h1>
-        <p className="text-[#94a3b8] text-sm sm:text-base md:text-lg font-medium">Bienvenue sur votre espace d'apprentissage.</p>
-      </header>
-
-      {/* Statistiques */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {stats.map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-[#1e293b] border border-[#334155] rounded-[1.5rem] sm:rounded-[2rem] p-4 sm:p-6 hover:border-[#334155]/50 transition-all"
-          >
-            <div className={cn("w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center mb-3 sm:mb-4", stat.bgColor, stat.borderColor, "border")}>
-              <stat.icon size={20} className={cn("text-white")} />
-            </div>
-            <p className="text-[9px] sm:text-[10px] uppercase font-bold text-[#64748b] tracking-widest mb-1.5 sm:mb-2">{stat.label}</p>
-            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{stat.value}</h3>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Quiz Disponibles */}
-      <div>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-6">
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight uppercase">Quiz Disponibles</h2>
-          {/* <button className="text-[10px] font-black text-[#2563eb] uppercase tracking-widest hover:underline px-3 sm:px-4 py-2 bg-[#2563eb]/10 rounded-full">
-            Voir tout
-          </button> */}
+    <div className="space-y-8">
+      {/* Header */}
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc] text-balance">
+            Tableau de bord
+          </h1>
+          <p className="text-sm sm:text-base text-[#94a3b8] mt-1">
+            Suivez votre progression et passez vos évaluations de micro-certification.
+          </p>
         </div>
 
-        {quizzes.length === 0 ? (
-          <div className="flex items-center justify-center h-[40vh]">
-            <div className="text-center">
-              <BookOpen size={40} className="text-[#64748b] mx-auto mb-48" />
-              <p className="text-[#94a3b8] text-sm sm:text-base md:text-lg">Aucun quiz disponible pour le moment</p>
+        {certifications.length > 0 && (
+          <button
+            type="button"
+            onClick={() => navigate('/app/certifications')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1e293b] hover:bg-[#334155]/70 border border-[#334155] text-sm font-semibold text-[#f8fafc] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <Award size={16} className="text-[#2563eb]" />
+            <span>Voir mes certificats</span>
+            <ArrowUpRight size={15} className="text-[#94a3b8]" />
+          </button>
+        )}
+      </header>
+
+      {/* KPI Strip */}
+      <section aria-label="Indicateurs de progression" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {statItems.map((item) => (
+          <div
+            key={item.label}
+            className="bg-[#1e293b]/70 border border-[#334155]/70 rounded-2xl p-5 flex flex-col justify-between gap-3"
+          >
+            <p className="text-xs font-medium text-[#94a3b8]">{item.label}</p>
+            <div>
+              <p className="text-2xl sm:text-3xl font-bold text-[#f8fafc] font-mono tabular-nums tracking-tight">
+                {item.value}
+              </p>
+              <p className="text-xs text-[#64748b] mt-1">{item.detail}</p>
             </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {Array.isArray(quizzes['results']) && quizzes['results'].slice(0, 6).map((quiz, index) => {
-              const expired = !quiz.is_active || isExpired(quiz.expiration_date);
-              const attemptsRemaining = quiz.max_attempts - (quiz.attempts_count || 0);
-              const canStart = !expired && attemptsRemaining > 0;
+        ))}
+      </section>
 
-              return (
-                <motion.div
-                  key={quiz.id}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: index * 0.05 }}
+      {/* Catalogue des évaluations */}
+      <section aria-label="Évaluations disponibles" className="space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#1e293b]">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-[#f8fafc]">Évaluations disponibles</h2>
+            <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
+              Sélectionnez une certification pour démarrer votre session chronométrée.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="relative">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
+              <label htmlFor="quiz-search" className="sr-only">Rechercher une évaluation</label>
+              <input
+                id="quiz-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un quiz..."
+                className="w-full sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
+              />
+            </div>
+
+            <div className="inline-flex items-center p-1 bg-[#0b1222] border border-[#334155]/80 rounded-xl self-start sm:self-auto">
+              {filterTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterMode(tab.id)}
                   className={cn(
-                    "group relative bg-[#1e293b] border rounded-[1.5rem] sm:rounded-[2rem] p-4 sm:p-6 flex flex-col transition-all duration-300",
-                    expired ? "opacity-60 border-[#334155]" : "border-[#334155] hover:border-[#2563eb]/50 hover:shadow-2xl hover:shadow-[#2563eb]/10"
+                    'px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0',
+                    filterMode === tab.id
+                      ? 'bg-[#2563eb] text-white'
+                      : 'text-[#94a3b8] hover:text-[#f8fafc]',
                   )}
                 >
-                  <div className="flex flex-wrap gap-2 mb-3 sm:mb-4">
-                    <div className="bg-[#2563eb]/10 text-[#2563eb] px-2 sm:px-3 py-1 rounded-full text-[8px] sm:text-[9px] font-black uppercase tracking-widest border border-[#2563eb]/20">
-                      {quiz.category}
-                    </div>
-                    <div className="bg-purple-500/10 text-purple-500 px-2 sm:px-3 py-1 rounded-full text-[8px] sm:text-[9px] font-black uppercase tracking-widest border border-purple-500/20">
-                      {quiz.difficulty}
-                    </div>
-                    {expired && (
-                      <div className="bg-red-500/10 text-red-500 px-2 sm:px-3 py-1 rounded-full text-[8px] sm:text-[9px] font-black uppercase tracking-widest border border-red-500/20 flex items-center gap-1">
-                        <AlertCircle size={6} /> Expiré
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {filteredQuizzes.length === 0 ? (
+          <div className="bg-[#1e293b]/40 border border-[#334155]/70 rounded-2xl py-16 px-6 text-center">
+            <BookOpen size={32} className="text-[#64748b] mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-[#f8fafc]">
+              {quizzes.length === 0 ? 'Aucune évaluation disponible' : 'Aucun résultat pour cette recherche'}
+            </h3>
+            <p className="text-sm text-[#94a3b8] mt-1 max-w-md mx-auto">
+              {quizzes.length === 0
+                ? 'De nouvelles certifications seront publiées prochainement par votre formateur.'
+                : 'Essayez un autre mot-clé ou réinitialisez les filtres.'}
+            </p>
+            {(searchQuery || filterMode !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilterMode('all');
+                }}
+                className="mt-5 px-4 py-2 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+              >
+                Afficher toutes les évaluations
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {filteredQuizzes.map((quiz) => {
+              const expired = !quiz.is_active || isQuizExpired(quiz.expiration_date);
+              const attemptsRemaining = Math.max(0, quiz.max_attempts - (quiz.attempts_count || 0));
+              const canStart = !expired && attemptsRemaining > 0;
+              const questionsCount = quiz.questions_count ?? quiz.questions?.length ?? 0;
+              const difficultyLabel = DIFFICULTY_LABELS[quiz.difficulty] || quiz.difficulty || 'Standard';
+              const isCertified = certifications.some((cert) => cert.quiz === quiz.id);
+
+              return (
+                <article
+                  key={quiz.id}
+                  className={cn(
+                    'bg-[#1e293b]/70 border rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors duration-150',
+                    expired
+                      ? 'border-[#334155]/50 opacity-75'
+                      : 'border-[#334155]/80 hover:border-[#2563eb]/60',
+                  )}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#94a3b8]">
+                      <div className="flex items-center gap-2 min-w-0 truncate">
+                        <span className="font-medium text-[#60a5fa] truncate">{quiz.category || 'Général'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{difficultyLabel}</span>
                       </div>
-                    )}
+                      {isCertified ? (
+                        <span className="text-emerald-400 font-semibold whitespace-nowrap shrink-0">Certifié</span>
+                      ) : expired ? (
+                        <span className="text-red-400 font-semibold whitespace-nowrap shrink-0">Expiré</span>
+                      ) : null}
+                    </div>
+
+                    <div>
+                      <h3 className="text-lg font-bold text-[#f8fafc] leading-snug line-clamp-2">
+                        {quiz.title}
+                      </h3>
+                      <p className="text-sm text-[#94a3b8] leading-relaxed mt-1.5 line-clamp-2">
+                        {quiz.description || 'Évaluation de compétences avec attestation officielle IT HUB.'}
+                      </p>
+                    </div>
                   </div>
 
-                  <h3 className="text-base sm:text-lg font-black mb-2 group-hover:text-[#2563eb] transition-colors">{quiz.title}</h3>
-                  <p className="text-[#94a3b8] text-[11px] sm:text-xs leading-relaxed mb-3 sm:mb-4 line-clamp-2">{quiz.description}</p>
+                  <div className="space-y-4 pt-4 border-t border-[#334155]/60">
+                    <dl className="grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <dt className="text-[#64748b]">Questions</dt>
+                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
+                          {questionsCount || '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#64748b]">Durée</dt>
+                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
+                          {quiz.timer_minutes} min
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#64748b]">Essais rest.</dt>
+                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
+                          {attemptsRemaining}/{quiz.max_attempts}
+                        </dd>
+                      </div>
+                    </dl>
 
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-3 sm:mb-4 flex-1">
-                    <div className="bg-[#0f172a] rounded-xl p-2 sm:p-3 border border-[#334155]/50">
-                      <p className="text-[8px] sm:text-[9px] uppercase font-bold text-[#64748b] tracking-widest mb-1">Questions</p>
-                      <div className="flex items-center gap-1.5 sm:gap-2 font-bold text-[#f8fafc] text-xs sm:text-sm">
-                        <BookOpen size={10} className="text-[#2563eb]" />
-                        <span>{quiz?.questions.length || 'N/A'}</span>
-                      </div>
-                    </div>
-                    <div className="bg-[#0f172a] rounded-xl p-2 sm:p-3 border border-[#334155]/50">
-                      <p className="text-[8px] sm:text-[9px] uppercase font-bold text-[#64748b] tracking-widest mb-1">Essais</p>
-                      <div className="flex items-center gap-1.5 sm:gap-2 font-bold text-[#f8fafc] text-xs sm:text-sm">
-                        <Star size={10} className="text-amber-500 " />
-                        <span>{attemptsRemaining} / {quiz.max_attempts}</span>
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={!canStart}
+                      onClick={() => navigate(`/app/quiz/${quiz.id}`)}
+                      className={cn(
+                        'w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]',
+                        canStart
+                          ? 'bg-[#2563eb] hover:bg-[#1d4ed8] text-white'
+                          : 'bg-[#334155]/60 text-[#94a3b8] cursor-not-allowed',
+                      )}
+                    >
+                      {expired ? (
+                        <span>Session clôturée</span>
+                      ) : attemptsRemaining === 0 ? (
+                        <span>Tentatives épuisées</span>
+                      ) : (
+                        <>
+                          <Play size={14} fill="currentColor" />
+                          <span>Lancer le quiz</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-
-                  <button
-                    disabled={!canStart}
-                    onClick={() => navigate(`/app/quiz/${quiz.id}`)}
-                    className={cn(
-                      "w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl font-black text-[10px] sm:text-xs uppercase tracking-widest transition-all transform active:scale-95",
-                      canStart 
-                        ? "bg-[#2563eb] text-white shadow-xl shadow-[#2563eb]/20 hover:bg-[#1d4ed8] hover:-translate-y-1" 
-                        : "bg-[#334155] text-[#94a3b8] cursor-not-allowed"
-                    )}
-                  >
-                    {expired ? "ACCÈS FERMÉ" : attemptsRemaining === 0 ? "PLUS D'ESSAIS" : (
-                      <>
-                        <Play size={14} fill="currentColor" />
-                        <span>Lancer</span>
-                      </>
-                    )}
-                  </button>
-                </motion.div>
+                </article>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

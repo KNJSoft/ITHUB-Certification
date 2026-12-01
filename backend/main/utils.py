@@ -1,402 +1,527 @@
+from io import BytesIO
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter, A4
-from reportlab.lib.units import inch
-from reportlab.lib.colors import darkblue
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-import io
-import os
-from django.conf import settings
 from django.core.files.base import ContentFile
-from .models import Certification
+
+
+ASSETS_DIR = Path(__file__).resolve().parent / 'assets'
+LOGO_PATH = ASSETS_DIR / 'ithub_logo.png'
+GLOBE_PATH = ASSETS_DIR / 'ithub_globe.png'
+
+FRENCH_MONTHS = (
+    'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
+    'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE',
+)
+
+# Palette alignée sur la charte IT HUB Certification
+GRADIENT_LEFT = (2, 5, 18)        # #020512
+GRADIENT_RIGHT = (29, 34, 136)    # #1d2288
+PANEL_DARK = (5, 10, 36)          # #050a24
+TEAL_ACCENT = (16, 185, 166)      # #10b9a6
+TEAL_DARK = (12, 70, 84)          # #0c4654
+WHITE_PRIMARY = (248, 250, 252)   # #f8fafc
+SLATE_LIGHT = (203, 213, 225)     # #cbd5e1
+SLATE_MUTED = (148, 163, 184)     # #94a3b8
+DATE_BLUE = (79, 110, 247)        # #4f6ef7
+STAMP_BG = (10, 18, 54)           # #0a1236
+STAMP_BORDER = (30, 58, 138)      # #1e3a8a
+
+
+def _find_font_file(candidates: tuple[str, ...]) -> str | None:
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return candidate
+    return None
+
+
+def _resolve_fonts():
+    bold = _find_font_file((
+        '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+        'C:/Windows/Fonts/arialbd.ttf',
+    ))
+    regular = _find_font_file((
+        '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+        '/System/Library/Fonts/Supplemental/Arial.ttf',
+        'C:/Windows/Fonts/arial.ttf',
+    ))
+    italic = _find_font_file((
+        '/usr/share/fonts/truetype/noto/NotoSerifDisplay-Italic.ttf',
+        '/usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf',
+        '/System/Library/Fonts/Supplemental/Arial Italic.ttf',
+        'C:/Windows/Fonts/ariali.ttf',
+    ))
+    return {'bold': bold, 'regular': regular, 'italic': italic or regular}
+
+
+def _load_pil_font(path: str | None, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    if path:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _format_french_date(dt) -> str:
+    month_name = FRENCH_MONTHS[dt.month - 1]
+    return f"{dt.day:02d} {month_name} {dt.year}"
+
+
+def _wrap_text_pil(draw: ImageDraw.ImageDraw, text: str, font, max_width: int, max_lines: int = 2) -> list[str]:
+    words = text.split()
+    if not words:
+        return ['']
+    lines: list[str] = []
+    current = words[0]
+    for word in words[1:]:
+        candidate = f"{current} {word}"
+        bbox = draw.textbbox((0, 0), candidate, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+            if len(lines) == max_lines - 1:
+                continue
+    lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines - 1] + [' '.join(lines[max_lines - 1:])]
+        while len(lines[-1]) > 4:
+            bbox = draw.textbbox((0, 0), lines[-1] + '…', font=font)
+            if (bbox[2] - bbox[0]) <= max_width:
+                lines[-1] = lines[-1] + '…'
+                break
+            lines[-1] = lines[-1].rsplit(' ', 1)[0] if ' ' in lines[-1] else lines[-1][:-1]
+    return lines
+
+
+def _wrap_text_pdf(pdf: canvas.Canvas, text: str, font_name: str, font_size: int, max_width: int, max_lines: int = 2) -> list[str]:
+    words = text.split()
+    if not words:
+        return ['']
+    lines: list[str] = []
+    current = words[0]
+    for word in words[1:]:
+        candidate = f"{current} {word}"
+        if pdf.stringWidth(candidate, font_name, font_size) <= max_width:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+    lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines - 1] + [' '.join(lines[max_lines - 1:])]
+        while len(lines[-1]) > 4 and pdf.stringWidth(lines[-1] + '…', font_name, font_size) > max_width:
+            lines[-1] = lines[-1].rsplit(' ', 1)[0] if ' ' in lines[-1] else lines[-1][:-1]
+        lines[-1] = lines[-1] + '…'
+    return lines
+
+
+def _get_certificate_context(certification):
+    from .models import Attempt
+
+    user_name = f"{certification.user.first_name} {certification.user.last_name}".strip()
+    if not user_name:
+        user_name = certification.user.email
+
+    quiz_title = (certification.quiz.title or '').strip()
+    trainer_name = (certification.quiz.trainer_name or '').strip() or 'Équipe IT HUB'
+    latest_attempt = (
+        Attempt.objects
+        .filter(user=certification.user, quiz=certification.quiz)
+        .order_by('-attempt_date')
+        .first()
+    )
+    score = latest_attempt.score if latest_attempt else None
+    date_label = _format_french_date(certification.obtained_date)
+    cert_code = str(certification.id).split('-')[0].upper()
+
+    return {
+        'user_name': user_name,
+        'quiz_title': quiz_title,
+        'trainer_name': trainer_name,
+        'score': score,
+        'date_label': date_label,
+        'cert_code': cert_code,
+    }
+
+
+def _draw_top_right_shapes_pil(canvas_img: Image.Image, right_x: int, top_y: int, size: int) -> None:
+    """Dessine les deux quarts de cercle géométriques en haut à droite avec anti-aliasing."""
+    scale = 4
+    w = size * 2 * scale
+    h = size * scale
+    overlay = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+
+    s = size * scale
+    # Quart de cercle gauche (teal vif, ancré en haut à gauche)
+    odraw.pieslice([-s, -s, s, s], start=0, end=90, fill=(*TEAL_ACCENT, 255))
+    # Quart de cercle droit (teal foncé, ancré en bas à gauche du second bloc)
+    odraw.pieslice([0, 0, 2 * s, 2 * s], start=270, end=360, fill=(*TEAL_DARK, 255))
+
+    smooth = overlay.resize((size * 2, size), Image.Resampling.LANCZOS)
+    canvas_img.alpha_composite(smooth, (right_x - size * 2, top_y))
 
 
 def generate_certification_png(certification):
     """
-    Génère une attestation PNG pour une certification donnée avec design IT HUB
+    Génère une attestation PNG pour une certification donnée avec le design officiel IT HUB.
     """
-    # Dimensions du certificat (format portrait standard pour certificats en ligne)
-    width, height = 1200, 900
-    
-    # Créer une image avec fond dégradé IT HUB
-    img = Image.new('RGB', (width, height), '#0f172a')
+    width, height = 1400, 990
+    split_x = int(width * 0.74)  # 1036px
+    margin_x = 95
+
+    img = Image.new('RGBA', (width, height), (*PANEL_DARK, 255))
     draw = ImageDraw.Draw(img)
-    
-    # Couleurs IT HUB
-    it_hub_purple = (124, 58, 237)  # #7c3aed
-    it_hub_indigo = (79, 70, 229)   # #4f46e5
-    it_hub_blue = (37, 99, 235)     # #2563eb
-    white = (248, 250, 252)         # #f8fafc
-    gold = (251, 191, 36)           # #fbbf24
-    
-    # Fond dégradé simulé avec rectangles
-    for i in range(height):
-        alpha = int(255 * (1 - i / height * 0.3))
-        color = (
-            int(15 * alpha / 255),
-            int(23 * alpha / 255),
-            int(42 * alpha / 255)
+
+    # Dégradé horizontal sur le panneau gauche (0 -> split_x)
+    for x in range(split_x):
+        t = x / max(split_x - 1, 1)
+        r = int(GRADIENT_LEFT[0] + (GRADIENT_RIGHT[0] - GRADIENT_LEFT[0]) * t)
+        g = int(GRADIENT_LEFT[1] + (GRADIENT_RIGHT[1] - GRADIENT_LEFT[1]) * t)
+        b = int(GRADIENT_LEFT[2] + (GRADIENT_RIGHT[2] - GRADIENT_LEFT[2]) * t)
+        draw.line([(x, 0), (x, height)], fill=(r, g, b, 255))
+
+    # Ligne de séparation très subtile entre panneau gauche et colonne droite
+    draw.line([(split_x, 0), (split_x, height)], fill=(24, 38, 110, 110), width=1)
+
+    # Grand globe IT HUB en filigrane à cheval sur la séparation droite
+    if GLOBE_PATH.exists():
+        globe = Image.open(GLOBE_PATH).convert('RGBA')
+        target_h = 470
+        target_w = int(globe.width * (target_h / globe.height))
+        globe = globe.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        r_ch, g_ch, b_ch, a_ch = globe.split()
+        a_ch = a_ch.point(lambda px: int(px * 0.88))
+        globe = Image.merge('RGBA', (r_ch, g_ch, b_ch, a_ch))
+        globe_x = split_x - int(target_w * 0.52)
+        globe_y = int(height * 0.49 - target_h / 2)
+        img.alpha_composite(globe, (globe_x, globe_y))
+
+    # Logo ITHUB seul en haut à gauche
+    if LOGO_PATH.exists():
+        logo = Image.open(LOGO_PATH).convert('RGBA')
+        logo_h = 92
+        logo_w = int(logo.width * (logo_h / logo.height))
+        logo = logo.resize((logo_w, logo_h), Image.Resampling.LANCZOS)
+        img.alpha_composite(logo, (margin_x, 48))
+
+    # Formes géométriques en haut à droite
+    _draw_top_right_shapes_pil(img, right_x=width - 55, top_y=48, size=116)
+
+    draw = ImageDraw.Draw(img)
+    fonts = _resolve_fonts()
+    ctx = _get_certificate_context(certification)
+
+    title_font = _load_pil_font(fonts['bold'], 64)
+    label_font = _load_pil_font(fonts['regular'], 26)
+    quiz_font = _load_pil_font(fonts['bold'], 32)
+    score_font = _load_pil_font(fonts['bold'], 20)
+    trainer_font = _load_pil_font(fonts['regular'], 22)
+    date_font = _load_pil_font(fonts['bold'], 18)
+    stamp_title_font = _load_pil_font(fonts['bold'], 13)
+    stamp_id_font = _load_pil_font(fonts['bold'], 16)
+
+    # Ajustement automatique de la taille du nom selon sa longueur
+    name_size = 52
+    max_text_width = split_x - margin_x - 300  # Garde de la marge avant le globe
+    name_font = _load_pil_font(fonts['italic'], name_size)
+    while name_size > 30:
+        bbox = draw.textbbox((0, 0), ctx['user_name'], font=name_font)
+        if (bbox[2] - bbox[0]) <= max_text_width:
+            break
+        name_size -= 2
+        name_font = _load_pil_font(fonts['italic'], name_size)
+
+    # Titre principal
+    draw.text((margin_x, 195), 'Certificat de', fill=(*TEAL_ACCENT, 255), font=title_font)
+    draw.text((margin_x, 265), 'réussite', fill=(*TEAL_ACCENT, 255), font=title_font)
+
+    # "Délivré à"
+    draw.text((margin_x, 375), 'Délivré à', fill=(*WHITE_PRIMARY, 255), font=label_font)
+
+    # Nom du bénéficiaire + ligne teal dessous
+    draw.text((margin_x, 432), ctx['user_name'], fill=(*WHITE_PRIMARY, 255), font=name_font)
+    name_line_w = min(max_text_width, 520)
+    draw.line([(margin_x, 508), (margin_x + name_line_w, 508)], fill=(*TEAL_ACCENT, 255), width=3)
+
+    # Mention du quiz et score
+    draw.text((margin_x, 538), 'Pour avoir réussi la certification', fill=(*SLATE_LIGHT, 255), font=label_font)
+
+    quiz_lines = _wrap_text_pil(draw, ctx['quiz_title'].upper(), quiz_font, max_width=max_text_width, max_lines=2)
+    quiz_y = 582
+    for line in quiz_lines:
+        draw.text((margin_x, quiz_y), line, fill=(*TEAL_ACCENT, 255), font=quiz_font)
+        quiz_y += 40
+
+    if ctx['score'] is not None:
+        draw.text(
+            (margin_x, quiz_y + 10),
+            f"Score obtenu : {ctx['score']}%",
+            fill=(*SLATE_MUTED, 255),
+            font=score_font,
         )
-        draw.line([(0, i), (width, i)], fill=color)
-    
-    # Bordure décorative avec dégradé
-    border_width = 10
-    for i in range(border_width):
-        alpha = int(255 * (1 - i / border_width))
-        color = (
-            int(124 * alpha / 255),
-            int(58 * alpha / 255),
-            int(237 * alpha / 255)
-        )
-        draw.rectangle([i, i, width - i - 1, height - i - 1], outline=color, width=1)
-    
-    # Bordure intérieure dorée
-    draw.rectangle([border_width + 8, border_width + 8, width - border_width - 9, height - border_width - 9], 
-                  outline=gold, width=2)
-    
-    # Coins décoratifs
-    corner_size = 75
-    # Coin supérieur gauche
-    for i in range(corner_size):
-        color = (
-            int(124 * (1 - i / corner_size)),
-            int(58 * (1 - i / corner_size)),
-            int(237 * (1 - i / corner_size))
-        )
-        draw.line([(border_width + i, border_width + corner_size), (border_width + corner_size, border_width + i)], fill=color, width=2)
-    
-    # Coin supérieur droit
-    for i in range(corner_size):
-        color = (
-            int(124 * (1 - i / corner_size)),
-            int(58 * (1 - i / corner_size)),
-            int(237 * (1 - i / corner_size))
-        )
-        draw.line([(width - border_width - corner_size, border_width + i), (width - border_width - i, border_width + corner_size)], fill=color, width=2)
-    
-    # Coin inférieur gauche
-    for i in range(corner_size):
-        color = (
-            int(124 * (1 - i / corner_size)),
-            int(58 * (1 - i / corner_size)),
-            int(237 * (1 - i / corner_size))
-        )
-        draw.line([(border_width + i, height - border_width - corner_size), (border_width + corner_size, height - border_width - i)], fill=color, width=2)
-    
-    # Coin inférieur droit
-    for i in range(corner_size):
-        color = (
-            int(124 * (1 - i / corner_size)),
-            int(58 * (1 - i / corner_size)),
-            int(237 * (1 - i / corner_size))
-        )
-        draw.line([(width - border_width - corner_size, height - border_width - i), (width - border_width - i, height - border_width - corner_size)], fill=color, width=2)
-    
-    # Essayer de charger des polices, utiliser des polices par défaut si non disponibles
-    try:
-        title_font = ImageFont.truetype("arial.ttf", 50)
-        subtitle_font = ImageFont.truetype("arial.ttf", 30)
-        name_font = ImageFont.truetype("arial.ttf", 45)
-        text_font = ImageFont.truetype("arial.ttf", 22)
-        signature_font = ImageFont.truetype("arial.ttf", 18)
-    except:
-        title_font = ImageFont.load_default()
-        subtitle_font = ImageFont.load_default()
-        name_font = ImageFont.load_default()
-        text_font = ImageFont.load_default()
-        signature_font = ImageFont.load_default()
-    
-    # Logo IT HUB (texte stylisé)
-    logo_text = "IT HUB"
-    logo_bbox = draw.textbbox((0, 0), logo_text, font=title_font)
-    logo_width = logo_bbox[2] - logo_bbox[0]
-    logo_x = (width - logo_width) // 2
-    draw.text((logo_x, 100), logo_text, fill=it_hub_purple, font=title_font)
-    
-    # Sous-titre
-    subtitle = "CERTIFICATION"
-    subtitle_bbox = draw.textbbox((0, 0), subtitle, font=subtitle_font)
-    subtitle_width = subtitle_bbox[2] - subtitle_bbox[0]
-    subtitle_x = (width - subtitle_width) // 2
-    draw.text((subtitle_x, 170), subtitle, fill=white, font=subtitle_font)
-    
-    # Ligne décorative sous le titre
-    line_y = 220
-    draw.line([(width // 4, line_y), (width * 3 // 4, line_y)], fill=gold, width=2)
-    
-    # Texte d'introduction
-    intro_text = "ATTESTATION DE RÉUSSITE"
-    intro_bbox = draw.textbbox((0, 0), intro_text, font=text_font)
-    intro_width = intro_bbox[2] - intro_bbox[0]
-    intro_x = (width - intro_width) // 2
-    draw.text((intro_x, 280), intro_text, fill=it_hub_blue, font=text_font)
-    
-    # Texte principal
-    user_name = f"{certification.user.first_name} {certification.user.last_name}"
-    quiz_title = certification.quiz.title
-    trainer_name = certification.quiz.trainer_name
-    
-    # Récupérer le score depuis la tentative la plus récente si disponible
-    from .models import Attempt
-    latest_attempt = Attempt.objects.filter(user=certification.user, quiz=certification.quiz).order_by('-attempt_date').first()
-    score = latest_attempt.score if latest_attempt else None
-    
-    main_text = "Le présent document certifie que"
-    
-    # Calculer la position pour centrer le texte
-    lines = main_text.split('\n')
-    y_position = 340
-    line_height = 35
-    
-    for line in lines:
-        if line.strip():
-            line_bbox = draw.textbbox((0, 0), line, font=text_font)
-            line_width = line_bbox[2] - line_bbox[0]
-            line_x = (width - line_width) // 2
-            draw.text((line_x, y_position), line, fill=white, font=text_font)
-        y_position += line_height
-    
-    # Nom de l'étudiant (mis en évidence)
-    name_bbox = draw.textbbox((0, 0), user_name, font=name_font)
-    name_width = name_bbox[2] - name_bbox[0]
-    name_x = (width - name_width) // 2
-    draw.text((name_x, y_position), user_name, fill=it_hub_purple, font=name_font)
-    y_position += 75
-    
-    # Suite du texte
-    continuation_text = "a réussi avec succès la certification"
-    cont_bbox = draw.textbbox((0, 0), continuation_text, font=text_font)
-    cont_width = cont_bbox[2] - cont_bbox[0]
-    cont_x = (width - cont_width) // 2
-    draw.text((cont_x, y_position), continuation_text, fill=white, font=text_font)
-    y_position += 50
-    
-    # Titre du quiz
-    quiz_bbox = draw.textbbox((0, 0), quiz_title, font=subtitle_font)
-    quiz_width = quiz_bbox[2] - quiz_bbox[0]
-    quiz_x = (width - quiz_width) // 2
-    draw.text((quiz_x, y_position), quiz_title, fill=it_hub_indigo, font=subtitle_font)
-    y_position += 60
-    
-    # Score
-    score_text = f"Score: {score}%" if score else ""
-    if score_text:
-        score_bbox = draw.textbbox((0, 0), score_text, font=text_font)
-        score_width = score_bbox[2] - score_bbox[0]
-        score_x = (width - score_width) // 2
-        draw.text((score_x, y_position), score_text, fill=gold, font=text_font)
-    
-    # Date
-    date_text = f"Délivré le {certification.obtained_date.strftime('%d %B %Y')}"
-    date_bbox = draw.textbbox((0, 0), date_text, font=signature_font)
-    date_width = date_bbox[2] - date_bbox[0]
-    draw.text(((width - date_width) // 2, height - 180), date_text, fill=white, font=signature_font)
-    
-    # Signature du formateur
-    signature_text = f"Formateur: {trainer_name}"
-    signature_bbox = draw.textbbox((0, 0), signature_text, font=signature_font)
-    signature_width = signature_bbox[2] - signature_bbox[0]
-    draw.text(((width - signature_width) // 2, height - 140), signature_text, fill=it_hub_purple, font=signature_font)
-    
-    # Ligne de signature
-    # sig_line_y = height - 130
-    # sig_line_width = 200
-    # draw.line([((width - sig_line_width) // 2, sig_line_y), ((width + sig_line_width) // 2, sig_line_y)], fill=white, width=2)
-    
-    # ID de certification
-    # cert_id_text = f"ID: {certification.id}"
-    # cert_id_bbox = draw.textbbox((0, 0), cert_id_text, font=signature_font)
-    # cert_id_width = cert_id_bbox[2] - cert_id_bbox[0]
-    # draw.text(((width - cert_id_width) // 2, height - 80), cert_id_text, fill=it_hub_blue, font=signature_font)
-    
-    # Convertir en bytes
-    img_bytes = io.BytesIO()
-    img.save(img_bytes, format='PNG')
+
+    # Zone de signature et formateur
+    sig_line_y = 815
+    sig_line_w = 400
+    sig_font = _load_pil_font(fonts['italic'], 36)
+    draw.text((margin_x + 12, sig_line_y - 54), ctx['trainer_name'], fill=(*WHITE_PRIMARY, 230), font=sig_font)
+    draw.line([(margin_x, sig_line_y), (margin_x + sig_line_w, sig_line_y)], fill=(*TEAL_ACCENT, 255), width=3)
+    draw.text((margin_x, sig_line_y + 16), f"{ctx['trainer_name']}, Formateur", fill=(*SLATE_LIGHT, 255), font=trainer_font)
+
+    # Date en bas à droite du panneau bleu
+    date_bbox = draw.textbbox((0, 0), ctx['date_label'], font=date_font)
+    date_w = date_bbox[2] - date_bbox[0]
+    draw.text((split_x - 36 - date_w, height - 56), ctx['date_label'], fill=(*DATE_BLUE, 255), font=date_font)
+
+    # Cartouche d'identification officiel en bas à droite du panneau sombre
+    stamp_w, stamp_h = 220, 74
+    stamp_x = split_x + (width - split_x - stamp_w) // 2
+    stamp_y = height - 118
+    draw.rounded_rectangle(
+        [stamp_x, stamp_y, stamp_x + stamp_w, stamp_y + stamp_h],
+        radius=12,
+        fill=(*STAMP_BG, 255),
+        outline=(*STAMP_BORDER, 255),
+        width=2,
+    )
+    draw.line([(stamp_x + 18, stamp_y + 1), (stamp_x + stamp_w - 18, stamp_y + 1)], fill=(*TEAL_ACCENT, 255), width=2)
+
+    lbl1 = 'ATTESTATION OFFICIELLE'
+    b1 = draw.textbbox((0, 0), lbl1, font=stamp_title_font)
+    draw.text((stamp_x + (stamp_w - (b1[2] - b1[0])) // 2, stamp_y + 16), lbl1, fill=(*TEAL_ACCENT, 255), font=stamp_title_font)
+
+    lbl2 = f"ID : {ctx['cert_code']}"
+    b2 = draw.textbbox((0, 0), lbl2, font=stamp_id_font)
+    draw.text((stamp_x + (stamp_w - (b2[2] - b2[0])) // 2, stamp_y + 39), lbl2, fill=(*WHITE_PRIMARY, 255), font=stamp_id_font)
+
+    final_img = img.convert('RGB')
+    img_bytes = BytesIO()
+    final_img.save(img_bytes, format='PNG', optimize=True)
     img_bytes.seek(0)
-    
-    # Sauvegarder le fichier
+
     filename = f"certification_{certification.id}.png"
     certification.png_file.save(filename, ContentFile(img_bytes.read()), save=True)
-    
     return certification.png_file
+
+
+def _register_pdf_fonts():
+    fonts = _resolve_fonts()
+    mapping = {'bold': 'Helvetica-Bold', 'regular': 'Helvetica', 'italic': 'Helvetica-Oblique'}
+
+    font_specs = (
+        ('bold', 'ITHUB-Bold', fonts['bold']),
+        ('regular', 'ITHUB-Regular', fonts['regular']),
+        ('italic', 'ITHUB-Italic', fonts['italic']),
+    )
+    for key, alias, path in font_specs:
+        if path:
+            try:
+                if alias not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont(alias, path))
+                mapping[key] = alias
+            except Exception:
+                pass
+    return mapping
+
+
+def _rgb01(rgb: tuple[int, int, int]) -> tuple[float, float, float]:
+    return (rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0)
 
 
 def generate_certification_pdf(certification):
     """
-    Génère une attestation PDF pour une certification donnée avec design IT HUB
+    Génère une attestation PDF vectorielle alignée sur le design officiel IT HUB.
     """
-    # Dimensions du certificat (format portrait standard pour certificats en ligne)
-    width, height = 1200, 900
-    buffer = io.BytesIO()
+    width, height = 1400, 990
+    split_x = int(width * 0.74)
+    margin_x = 95
+
+    buffer = BytesIO()
     p = canvas.Canvas(buffer, pagesize=(width, height))
-    
-    # Couleurs IT HUB
-    it_hub_purple = (124/255, 58/255, 237/255)  # #7c3aed
-    it_hub_indigo = (79/255, 70/255, 229/255)   # #4f46e5
-    it_hub_blue = (37/255, 99/255, 235/255)     # #2563eb
-    white = (248/255, 250/255, 252/255)         # #f8fafc
-    gold = (251/255, 191/255, 36/255)           # #fbbf24
-    dark_bg = (15/255, 23/255, 42/255)          # #0f172a
-    
-    # Fond avec dégradé simulé
-    p.setFillColorRGB(*dark_bg)
+
+    # Panneau droit sombre
+    p.setFillColorRGB(*_rgb01(PANEL_DARK))
     p.rect(0, 0, width, height, fill=1, stroke=0)
-    
-    # Bordure décorative avec dégradé
-    border_width = 10
-    for i in range(border_width):
-        alpha = 1 - (i / border_width)
-        p.setStrokeColorRGB(it_hub_purple[0] * alpha, it_hub_purple[1] * alpha, it_hub_purple[2] * alpha)
-        p.setLineWidth(1)
-        p.rect(i, i, width - 2*i, height - 2*i)
-    
-    # Bordure intérieure dorée
-    p.setStrokeColorRGB(*gold)
+
+    # Dégradé horizontal sur le panneau gauche (bandes vectorielles fines)
+    steps = 220
+    step_w = split_x / steps
+    for i in range(steps):
+        t = i / max(steps - 1, 1)
+        r = (GRADIENT_LEFT[0] + (GRADIENT_RIGHT[0] - GRADIENT_LEFT[0]) * t) / 255.0
+        g = (GRADIENT_LEFT[1] + (GRADIENT_RIGHT[1] - GRADIENT_LEFT[1]) * t) / 255.0
+        b = (GRADIENT_LEFT[2] + (GRADIENT_RIGHT[2] - GRADIENT_LEFT[2]) * t) / 255.0
+        p.setFillColorRGB(r, g, b)
+        p.rect(i * step_w, 0, step_w + 1, height, fill=1, stroke=0)
+
+    # Grand globe IT HUB en filigrane à cheval sur la séparation droite
+    if GLOBE_PATH.exists():
+        with Image.open(GLOBE_PATH) as globe_im:
+            target_h = 470
+            target_w = int(globe_im.width * (target_h / globe_im.height))
+        globe_x = split_x - int(target_w * 0.52)
+        globe_y = height - int(height * 0.49 + target_h / 2)
+        p.saveState()
+        p.setFillAlpha(0.88)
+        p.drawImage(str(GLOBE_PATH), globe_x, globe_y, width=target_w, height=target_h, mask='auto')
+        p.restoreState()
+
+    # Logo ITHUB seul en haut à gauche
+    if LOGO_PATH.exists():
+        with Image.open(LOGO_PATH) as logo_im:
+            logo_h = 92
+            logo_w = int(logo_im.width * (logo_h / logo_im.height))
+        p.drawImage(str(LOGO_PATH), margin_x, height - 48 - logo_h, width=logo_w, height=logo_h, mask='auto')
+
+    # Formes géométriques en haut à droite
+    shape_s = 116
+    shape_right = width - 55
+    shape_top = height - 48
+    # Quart de cercle gauche (teal vif)
+    x_left_center = shape_right - 2 * shape_s
+    p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
+    p.wedge(
+        x_left_center - shape_s,
+        shape_top - shape_s,
+        x_left_center + shape_s,
+        shape_top + shape_s,
+        270,
+        90,
+        stroke=0,
+        fill=1,
+    )
+    # Quart de cercle droit (teal foncé)
+    x_right_center = shape_right - shape_s
+    y_bottom_center = shape_top - shape_s
+    p.setFillColorRGB(*_rgb01(TEAL_DARK))
+    p.wedge(
+        x_right_center - shape_s,
+        y_bottom_center - shape_s,
+        x_right_center + shape_s,
+        y_bottom_center + shape_s,
+        0,
+        90,
+        stroke=0,
+        fill=1,
+    )
+
+    pdf_fonts = _register_pdf_fonts()
+    ctx = _get_certificate_context(certification)
+    max_text_width = split_x - margin_x - 300
+
+    # Titre principal
+    p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
+    p.setFont(pdf_fonts['bold'], 64)
+    p.drawString(margin_x, height - 245, 'Certificat de')
+    p.drawString(margin_x, height - 315, 'réussite')
+
+    # "Délivré à"
+    p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+    p.setFont(pdf_fonts['regular'], 26)
+    p.drawString(margin_x, height - 398, 'Délivré à')
+
+    # Nom du bénéficiaire
+    name_size = 52
+    while name_size > 30 and p.stringWidth(ctx['user_name'], pdf_fonts['italic'], name_size) > max_text_width:
+        name_size -= 2
+    p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+    p.setFont(pdf_fonts['italic'], name_size)
+    p.drawString(margin_x, height - 478, ctx['user_name'])
+
+    name_line_w = min(max_text_width, 520)
+    p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
+    p.setLineWidth(3)
+    p.line(margin_x, height - 508, margin_x + name_line_w, height - 508)
+
+    # Mention du quiz et score
+    p.setFillColorRGB(*_rgb01(SLATE_LIGHT))
+    p.setFont(pdf_fonts['regular'], 26)
+    p.drawString(margin_x, height - 562, 'Pour avoir réussi la certification')
+
+    quiz_lines = _wrap_text_pdf(p, ctx['quiz_title'].upper(), pdf_fonts['bold'], 32, max_text_width, max_lines=2)
+    p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
+    p.setFont(pdf_fonts['bold'], 32)
+    quiz_y_top = 608
+    for line in quiz_lines:
+        p.drawString(margin_x, height - quiz_y_top, line)
+        quiz_y_top += 40
+
+    if ctx['score'] is not None:
+        p.setFillColorRGB(*_rgb01(SLATE_MUTED))
+        p.setFont(pdf_fonts['bold'], 20)
+        p.drawString(margin_x, height - (quiz_y_top + 12), f"Score obtenu : {ctx['score']}%")
+
+    # Zone de signature et formateur
+    sig_line_y = height - 815
+    sig_line_w = 400
+    p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+    p.setFont(pdf_fonts['italic'], 36)
+    p.drawString(margin_x + 12, sig_line_y + 22, ctx['trainer_name'])
+
+    p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
+    p.setLineWidth(3)
+    p.line(margin_x, sig_line_y, margin_x + sig_line_w, sig_line_y)
+
+    p.setFillColorRGB(*_rgb01(SLATE_LIGHT))
+    p.setFont(pdf_fonts['regular'], 22)
+    p.drawString(margin_x, sig_line_y - 34, f"{ctx['trainer_name']}, Formateur")
+
+    # Date en bas à droite du panneau bleu
+    p.setFillColorRGB(*_rgb01(DATE_BLUE))
+    p.setFont(pdf_fonts['bold'], 18)
+    date_w = p.stringWidth(ctx['date_label'], pdf_fonts['bold'], 18)
+    p.drawString(split_x - 36 - date_w, 42, ctx['date_label'])
+
+    # Cartouche d'identification officiel en bas à droite
+    stamp_w, stamp_h = 220, 74
+    stamp_x = split_x + (width - split_x - stamp_w) // 2
+    stamp_y = 44
+    p.setFillColorRGB(*_rgb01(STAMP_BG))
+    p.setStrokeColorRGB(*_rgb01(STAMP_BORDER))
     p.setLineWidth(2)
-    p.rect(border_width + 8, border_width + 8, width - 2*(border_width + 8), height - 2*(border_width + 8))
-    
-    # Coins décoratifs
-    corner_size = 75
-    # Coin supérieur gauche
-    for i in range(corner_size):
-        alpha = 1 - (i / corner_size)
-        p.setStrokeColorRGB(it_hub_purple[0] * alpha, it_hub_purple[1] * alpha, it_hub_purple[2] * alpha)
-        p.setLineWidth(2)
-        p.line(border_width + i, border_width + corner_size, border_width + corner_size, border_width + i)
-    
-    # Coin supérieur droit
-    for i in range(corner_size):
-        alpha = 1 - (i / corner_size)
-        p.setStrokeColorRGB(it_hub_purple[0] * alpha, it_hub_purple[1] * alpha, it_hub_purple[2] * alpha)
-        p.setLineWidth(2)
-        p.line(width - border_width - corner_size, border_width + i, width - border_width - i, border_width + corner_size)
-    
-    # Coin inférieur gauche
-    for i in range(corner_size):
-        alpha = 1 - (i / corner_size)
-        p.setStrokeColorRGB(it_hub_purple[0] * alpha, it_hub_purple[1] * alpha, it_hub_purple[2] * alpha)
-        p.setLineWidth(2)
-        p.line(border_width + i, height - border_width - corner_size, border_width + corner_size, height - border_width - i)
-    
-    # Coin inférieur droit
-    for i in range(corner_size):
-        alpha = 1 - (i / corner_size)
-        p.setStrokeColorRGB(it_hub_purple[0] * alpha, it_hub_purple[1] * alpha, it_hub_purple[2] * alpha)
-        p.setLineWidth(2)
-        p.line(width - border_width - corner_size, height - border_width - i, width - border_width - i, height - border_width - corner_size)
-    
-    # Logo IT HUB
-    p.setFillColorRGB(*it_hub_purple)
-    p.setFont("Helvetica-Bold", 24)
-    logo_text = "IT HUB"
-    logo_width = p.stringWidth(logo_text, "Helvetica-Bold", 24)
-    p.drawString((width - logo_width) / 2, height - 80, logo_text)
-    
-    # Sous-titre
-    p.setFillColorRGB(*white)
-    p.setFont("Helvetica-Bold", 16)
-    subtitle = "CERTIFICATION"
-    subtitle_width = p.stringWidth(subtitle, "Helvetica-Bold", 16)
-    p.drawString((width - subtitle_width) / 2, height - 110, subtitle)
-    
-    # Ligne décorative
-    p.setStrokeColorRGB(*gold)
+    p.roundRect(stamp_x, stamp_y, stamp_w, stamp_h, 12, stroke=1, fill=1)
+
+    p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
     p.setLineWidth(2)
-    p.line(width / 4, height - 130, width * 3 / 4, height - 130)
-    
-    # Texte d'introduction
-    p.setFillColorRGB(*it_hub_blue)
-    p.setFont("Helvetica-Bold", 12)
-    intro_text = "ATTESTATION DE RÉUSSITE"
-    intro_width = p.stringWidth(intro_text, "Helvetica-Bold", 12)
-    p.drawString((width - intro_width) / 2, height - 170, intro_text)
-    
-    # Texte principal
-    p.setFillColorRGB(*white)
-    p.setFont("Helvetica", 10)
-    user_name = f"{certification.user.first_name} {certification.user.last_name}"
-    quiz_title = certification.quiz.title
-    trainer_name = certification.quiz.trainer_name
-    
-    # Récupérer le score depuis la tentative la plus récente si disponible
-    from .models import Attempt
-    latest_attempt = Attempt.objects.filter(user=certification.user, quiz=certification.quiz).order_by('-attempt_date').first()
-    score = latest_attempt.score if latest_attempt else None
-    
-    main_text = "Le présent document certifie que"
-    main_text_width = p.stringWidth(main_text, "Helvetica", 10)
-    p.drawString((width - main_text_width) / 2, height - 220, main_text)
-    
-    # Nom de l'étudiant (mis en évidence)
-    p.setFillColorRGB(*it_hub_purple)
-    p.setFont("Helvetica-Bold", 18)
-    name_width = p.stringWidth(user_name, "Helvetica-Bold", 18)
-    p.drawString((width - name_width) / 2, height - 260, user_name)
-    
-    # Suite du texte
-    p.setFillColorRGB(*white)
-    p.setFont("Helvetica", 10)
-    continuation_text = "a réussi avec succès la certification"
-    cont_width = p.stringWidth(continuation_text, "Helvetica", 10)
-    p.drawString((width - cont_width) / 2, height - 300, continuation_text)
-    
-    # Titre du quiz
-    p.setFillColorRGB(*it_hub_indigo)
-    p.setFont("Helvetica-Bold", 14)
-    quiz_width = p.stringWidth(quiz_title, "Helvetica-Bold", 14)
-    p.drawString((width - quiz_width) / 2, height - 340, quiz_title)
-    
-    # Score
-    if score:
-        p.setFillColorRGB(*gold)
-        p.setFont("Helvetica-Bold", 12)
-        score_text = f"Score: {score}%"
-        score_width = p.stringWidth(score_text, "Helvetica-Bold", 12)
-        p.drawString((width - score_width) / 2, height - 380, score_text)
-    
-    # Date
-    p.setFillColorRGB(*white)
-    p.setFont("Helvetica", 9)
-    date_text = f"Délivré le {certification.obtained_date.strftime('%d %B %Y')}"
-    date_width = p.stringWidth(date_text, "Helvetica", 9)
-    p.drawString((width - date_width) / 2, 120, date_text)
-    
-    # Signature du formateur
-    p.setFillColorRGB(*it_hub_purple)
-    p.setFont("Helvetica", 9)
-    signature_text = f"Formateur: {trainer_name}"
-    signature_width = p.stringWidth(signature_text, "Helvetica", 9)
-    p.drawString((width - signature_width) / 2, 90, signature_text)
-    
-    # Ligne de signature
-    # p.setStrokeColorRGB(*white)
-    # p.setLineWidth(2)
-    # sig_line_width = 150
-    # p.line((width - sig_line_width) / 2, 80, (width + sig_line_width) / 2, 80)
-    
-    # ID de certification
-    # p.setFillColorRGB(*it_hub_blue)
-    # p.setFont("Helvetica", 8)
-    # cert_id_text = f"ID: {certification.id}"
-    # cert_id_width = p.stringWidth(cert_id_text, "Helvetica", 8)
-    # p.drawString((width - cert_id_width) / 2, 50, cert_id_text)
-    
+    p.line(stamp_x + 18, stamp_y + stamp_h - 1, stamp_x + stamp_w - 18, stamp_y + stamp_h - 1)
+
+    p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
+    p.setFont(pdf_fonts['bold'], 13)
+    p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + stamp_h - 28, 'ATTESTATION OFFICIELLE')
+
+    p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+    p.setFont(pdf_fonts['bold'], 16)
+    p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + 18, f"ID : {ctx['cert_code']}")
+
     p.save()
-    
-    # Sauvegarder le fichier
+
     pdf_bytes = buffer.getvalue()
     buffer.close()
-    
+
     filename = f"certification_{certification.id}.pdf"
     certification.pdf_file.save(filename, ContentFile(pdf_bytes), save=True)
-    
     return certification.pdf_file
 
 
 def generate_certification_files(certification):
     """
-    Génère les fichiers PNG et PDF pour une certification
+    Génère les fichiers PNG et PDF pour une certification.
     """
     try:
         generate_certification_png(certification)

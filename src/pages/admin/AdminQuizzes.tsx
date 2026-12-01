@@ -29,7 +29,7 @@ export const AdminQuizzes: React.FC = () => {
     const fetchQuizzes = async () => {
       try {
         const data = await quizService.getAdminQuizzes();
-        setQuizzes(data);
+        setQuizzes(Array.isArray(data) ? data : (data?.results || []));
         console.log('quiz',data)
       } catch (err: any) {
         setError(err.message || 'Erreur lors de la récupération des quiz');
@@ -87,7 +87,7 @@ export const AdminQuizzes: React.FC = () => {
       });
       // Recharger la liste des quiz
       const data = await quizService.getAdminQuizzes();
-      setQuizzes(data);
+      setQuizzes(Array.isArray(data) ? data : (data?.results || []));
 
     } catch (err: any) {
       console.error('Erreur lors de la création du quiz:', err);
@@ -137,7 +137,7 @@ export const AdminQuizzes: React.FC = () => {
       });
       // Recharger la liste des quiz
       const data = await quizService.getAdminQuizzes();
-      setQuizzes(data);
+      setQuizzes(Array.isArray(data) ? data : (data?.results || []));
 
     } catch (err: any) {
       console.error('Erreur lors de la mise à jour du quiz:', err);
@@ -187,7 +187,7 @@ export const AdminQuizzes: React.FC = () => {
     }
   };
 
-  const filteredQuizzes = Array.isArray(quizzes['results']) && quizzes['results'].filter(q => 
+  const filteredQuizzes = quizzes.filter(q => 
     q.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
     q.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -526,7 +526,7 @@ export const AdminQuizzes: React.FC = () => {
                       }}
                     />
                     <div className="space-y-3">
-                      {question.options.map((option, oIndex) => (
+                      {question.options.map((option: any, oIndex: number) => (
                         <div key={oIndex} className="flex items-center gap-3">
                           <input
                             type="radio"
@@ -534,7 +534,7 @@ export const AdminQuizzes: React.FC = () => {
                             checked={option.is_correct}
                             onChange={() => {
                               const updatedQuestions = [...newQuiz.questions];
-                              updatedQuestions[qIndex].options = updatedQuestions[qIndex].options.map((opt, i) => ({
+                              updatedQuestions[qIndex].options = updatedQuestions[qIndex].options.map((opt: any, i: number) => ({
                                 ...opt,
                                 is_correct: i === oIndex
                               }));

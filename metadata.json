@@ -1,6 +1,6 @@
 {
-  "name": "Remix: IT HUB Certification",
-  "description": "Professional certification platform with student and admin portals, quiz management, and badge downloads.",
+  "name": "IT HUB Certification",
+  "description": "Plateforme de micro-certification IT HUB avec portails étudiant et administrateur, gestion des quiz et téléchargement d'attestations.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

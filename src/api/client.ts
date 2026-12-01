@@ -1,9 +1,8 @@
 import axios from 'axios';
+import { API_BASE_URL, getRefreshTokenUrl } from './config';
 
 const api = axios.create({
-  baseURL: 'https://hubit.pythonanywhere.com/api/',
-  // baseURL: 'http://127.0.0.1:8000/api/',
-  // https://hubit.pythonanywhere.com/
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -31,7 +30,7 @@ api.interceptors.response.use(
       try {
         const refreshToken = localStorage.getItem('refresh_token');
         if (refreshToken) {
-          const response = await axios.post('http://127.0.0.1:8000/api/auth/token/refresh/', {
+          const response = await axios.post(getRefreshTokenUrl(API_BASE_URL), {
             refresh: refreshToken
           });
           

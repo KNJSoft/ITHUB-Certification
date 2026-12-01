@@ -21,7 +21,7 @@ export const AdminDashboard: React.FC = () => {
           adminService.getRecentActivity()
         ]);
         setStats(statsData);
-        setRecentActivity(activityData);
+        setRecentActivity(Array.isArray(activityData) ? activityData : (activityData?.results || []));
       } catch (err: any) {
         setError(err.message || 'Erreur lors de la récupération des données');
       } finally {
@@ -139,7 +139,7 @@ export const AdminDashboard: React.FC = () => {
                 <p className="text-[#64748b] text-sm sm:text-base font-medium">Aucune activité récente</p>
               </div>
             ) : (
-              recentActivity['results'].slice(0, 3).map((activity) => (
+              recentActivity.slice(0, 3).map((activity: any) => (
                 <div key={activity.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-[#0f172a50] border border-[#7c3aed05] hover:border-[#7c3aed20] transition-all group">
                   <div className="flex items-center gap-3 sm:gap-4">
                     <div className={cn(
