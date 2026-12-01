@@ -750,9 +750,29 @@ class CertificationListView(ListAPIView):
 @api_view(['GET'])
 @permission_classes([permissions.AllowAny])
 def verify_certification(request, certification_id):
+    import uuid as _uuid
+
+    raw_id = str(certification_id).strip()
+    lookup_ids = [raw_id]
     try:
-        certification = Certification.objects.select_related('user', 'quiz').get(id=certification_id)
-    except Certification.DoesNotExist:
+        parsed_uuid = str(_uuid.UUID(raw_id))
+        if parsed_uuid not in lookup_ids:
+            lookup_ids.append(parsed_uuid)
+    except (ValueError, TypeError):
+        pass
+
+    certification = None
+    for candidate in lookup_ids:
+        certification = (
+            Certification.objects
+            .select_related('user', 'quiz')
+            .filter(id__iexact=candidate)
+            .first()
+        )
+        if certification is not None:
+            break
+
+    if certification is None:
         return Response({'valid': False, 'error': 'Attestation introuvable'}, status=status.HTTP_404_NOT_FOUND)
 
     student_name = f"{certification.user.first_name} {certification.user.last_name}".strip() or 'Étudiant IT HUB'

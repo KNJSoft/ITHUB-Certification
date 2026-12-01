@@ -371,10 +371,18 @@ export const studentService = {
 
   verifyCertification: async (certificationId: string) => {
     try {
-      const response = await axios.get(`${API_BASE_URL}certifications/verify/${certificationId}/`);
+      const cleanId = encodeURIComponent(certificationId.trim());
+      const response = await axios.get(`${API_BASE_URL}certifications/verify/${cleanId}/`);
       return response.data;
     } catch (error: any) {
-      throw new Error(error.response?.data?.error || 'Attestation introuvable ou invalide');
+      const apiError = error.response?.data;
+      if (apiError && typeof apiError === 'object' && typeof apiError.error === 'string') {
+        throw new Error(apiError.error);
+      }
+      if (!error.response || error.response.status >= 500 || typeof apiError === 'string') {
+        throw new Error('Service de vérification temporairement indisponible. Réessayez dans un instant.');
+      }
+      throw new Error('Attestation introuvable ou invalide');
     }
   },
 };

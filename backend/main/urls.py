@@ -29,7 +29,7 @@ urlpatterns = [
     
     # Certifications (Student + Public verification)
     path('certifications/', CertificationListView.as_view(), name='certification_list'),
-    path('certifications/verify/<uuid:certification_id>/', verify_certification, name='verify_certification'),
+    path('certifications/verify/<str:certification_id>/', verify_certification, name='verify_certification'),
     path('certifications/<uuid:certification_id>/png/', certification_png, name='certification_png'),
     path('certifications/<uuid:certification_id>/pdf/', certification_pdf, name='certification_pdf'),
     
