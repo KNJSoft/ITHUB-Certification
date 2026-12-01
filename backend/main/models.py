@@ -203,6 +203,33 @@ class Attempt(models.Model):
         return f"Tentative de {self.user.email} pour {self.quiz.title}"
 
 
+class QuizSession(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='quiz_sessions')
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name='sessions')
+    started_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    answers = models.JSONField(default=dict, blank=True)
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Session de quiz"
+        verbose_name_plural = "Sessions de quiz"
+        indexes = [
+            models.Index(fields=['user', 'quiz', 'is_completed']),
+            models.Index(fields=['expires_at']),
+        ]
+
+    @property
+    def remaining_seconds(self) -> int:
+        delta = (self.expires_at - timezone.now()).total_seconds()
+        return max(0, int(delta))
+
+    def __str__(self):
+        return f"Session de {self.user.email} - {self.quiz.title}"
+
+
 # --- 6. Certification (Attestation) ---
 class Certification(models.Model):
     id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)

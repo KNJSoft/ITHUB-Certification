@@ -1,5 +1,7 @@
+from datetime import timedelta
 from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -14,11 +16,11 @@ from django.utils.crypto import get_random_string
 from django.template.loader import render_to_string
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
-from .models import User, Quiz, Question, Option, Attempt, Certification, Device, IP
+from .models import User, Quiz, Question, Option, Attempt, Certification, Device, IP, QuizSession
 from .serializers import (
     UserRegistrationSerializer, UserUpdateSerializer, UserLoginSerializer, UserProfileSerializer,
     QuizListSerializer, QuizDetailSerializer, QuizCreateSerializer, QuizAdminSerializer, QuizAdminUpdateSerializer,
-    AttemptSubmitSerializer, AttemptResultSerializer, CertificationSerializer,
+    AttemptSubmitSerializer, AttemptResultSerializer, AttemptHistorySerializer, CertificationSerializer,
     UserListSerializer, StatsSerializer
 )
 from .utils import (
@@ -350,9 +352,10 @@ def token_refresh(request):
 )
 class ProfileView(APIView):
     permission_classes = [IsStudentOrAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     
     def get(self, request):
-        serializer = UserProfileSerializer(request.user)
+        serializer = UserProfileSerializer(request.user, context={'request': request})
         return Response(serializer.data)
     
     @extend_schema(
@@ -360,7 +363,12 @@ class ProfileView(APIView):
         responses={200: UserProfileSerializer}
     )
     def patch(self, request):
-        serializer = UserProfileSerializer(request.user, data=request.data, partial=True)
+        serializer = UserProfileSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
@@ -426,6 +434,66 @@ class QuizListView(ListAPIView):
     description='Retourne les détails d\'un quiz avec les questions (sans les bonnes réponses)',
     responses={200: QuizDetailSerializer}
 )
+def _get_or_create_active_session(user, quiz):
+    now = timezone.now()
+    active_sessions = QuizSession.objects.filter(
+        user=user,
+        quiz=quiz,
+        is_completed=False,
+    ).order_by('-started_at')
+
+    for existing in active_sessions:
+        if now <= existing.expires_at:
+            return existing
+        existing.is_completed = True
+        existing.completed_at = now
+        existing.save(update_fields=['is_completed', 'completed_at'])
+
+    return QuizSession.objects.create(
+        user=user,
+        quiz=quiz,
+        expires_at=now + timedelta(minutes=quiz.timer_minutes),
+        answers={},
+    )
+
+
+def _build_question_review(quiz, answers_dict):
+    answers_map = answers_dict if isinstance(answers_dict, dict) else {}
+    review = []
+    for question in quiz.questions.prefetch_related('options').order_by('order'):
+        qid = str(question.id)
+        selected_id = answers_map.get(qid)
+        options_list = []
+        correct_option = None
+        selected_option = None
+
+        for opt in question.options.all():
+            opt_id = str(opt.id)
+            if opt.is_correct and correct_option is None:
+                correct_option = opt
+            if selected_id and opt_id == str(selected_id):
+                selected_option = opt
+            options_list.append({
+                'id': opt_id,
+                'text': opt.text,
+            })
+
+        correct_id = str(correct_option.id) if correct_option else None
+        is_correct = bool(selected_option and correct_id and str(selected_option.id) == correct_id)
+        review.append({
+            'question_id': qid,
+            'order': question.order,
+            'text': question.text,
+            'selected_option_id': str(selected_option.id) if selected_option else None,
+            'selected_option_text': selected_option.text if selected_option else None,
+            'correct_option_id': correct_id,
+            'correct_option_text': correct_option.text if correct_option else None,
+            'is_correct': is_correct,
+            'options': options_list,
+        })
+    return review
+
+
 class QuizDetailView(RetrieveAPIView):
     serializer_class = QuizDetailSerializer
     permission_classes = [IsStudent]
@@ -433,6 +501,57 @@ class QuizDetailView(RetrieveAPIView):
 
     def get_queryset(self):
         return Quiz.objects.filter(is_active=True, expiration_date__gt=timezone.now())
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance)
+        data = dict(serializer.data)
+
+        attempt_count = Attempt.objects.filter(user=request.user, quiz=instance).count()
+        if attempt_count < instance.max_attempts:
+            session = _get_or_create_active_session(request.user, instance)
+            data['session'] = {
+                'id': str(session.id),
+                'started_at': session.started_at.isoformat(),
+                'expires_at': session.expires_at.isoformat(),
+                'remaining_seconds': session.remaining_seconds,
+                'saved_answers': session.answers or {},
+            }
+        return Response(data)
+
+
+@extend_schema(
+    tags=['Student Portal'],
+    summary='Sauvegarder la progression d\'une session de quiz',
+    description='Enregistre les réponses intermédiaires d\'un étudiant sur sa session active',
+)
+@api_view(['PATCH'])
+@permission_classes([IsStudent])
+def quiz_session_progress(request, id):
+    try:
+        quiz = Quiz.objects.get(id=id)
+    except Quiz.DoesNotExist:
+        return Response({'error': 'Quiz non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+    session = (
+        QuizSession.objects
+        .filter(user=request.user, quiz=quiz, is_completed=False)
+        .order_by('-started_at')
+        .first()
+    )
+    if not session:
+        return Response({'error': 'Aucune session active'}, status=status.HTTP_404_NOT_FOUND)
+
+    answers = request.data.get('answers')
+    if not isinstance(answers, dict):
+        return Response({'error': 'Format de réponses invalide'}, status=status.HTTP_400_BAD_REQUEST)
+
+    session.answers = answers
+    session.save(update_fields=['answers'])
+    return Response({
+        'remaining_seconds': session.remaining_seconds,
+        'saved_answers': session.answers,
+    })
 
 
 @extend_schema(
@@ -446,6 +565,7 @@ class QuizDetailView(RetrieveAPIView):
             'properties': {
                 'attempt': {'type': 'object', 'description': 'Détails de la tentative'},
                 'correct_answers': {'type': 'object', 'description': 'Carte des bonnes réponses'},
+                'question_review': {'type': 'array', 'description': 'Correction détaillée par question'},
                 'remaining_attempts': {'type': 'integer', 'description': 'Tentatives restantes'},
                 'certification_obtained': {'type': 'boolean', 'description': 'Attestation obtenue'}
             }
@@ -458,8 +578,6 @@ class QuizAttemptView(APIView):
     def post(self, request, id):
         try:
             quiz = Quiz.objects.get(id=id)
-            
-            # Permission class already ensures only students can access
             
             # Check if quiz is available
             if not quiz.is_available:
@@ -474,6 +592,22 @@ class QuizAttemptView(APIView):
                 return Response(
                     {'error': 'Nombre maximum de tentatives atteint'}, 
                     status=status.HTTP_400_BAD_REQUEST
+                )
+
+            now = timezone.now()
+            active_session = (
+                QuizSession.objects
+                .filter(user=request.user, quiz=quiz, is_completed=False)
+                .order_by('-started_at')
+                .first()
+            )
+            if active_session and now > active_session.expires_at + timedelta(seconds=25):
+                active_session.is_completed = True
+                active_session.completed_at = now
+                active_session.save(update_fields=['is_completed', 'completed_at'])
+                return Response(
+                    {'error': 'Le temps imparti pour cette évaluation est dépassé.'},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
             
             # Validate answers
@@ -514,6 +648,12 @@ class QuizAttemptView(APIView):
                 passed=passed,
                 answers=answers
             )
+
+            if active_session:
+                active_session.answers = answers
+                active_session.is_completed = True
+                active_session.completed_at = now
+                active_session.save(update_fields=['answers', 'is_completed', 'completed_at'])
             
             # Create certification if passed and doesn't exist
             certification = None
@@ -523,26 +663,68 @@ class QuizAttemptView(APIView):
                     quiz=quiz,
                     defaults={'obtained_date': timezone.now()}
                 )
-                # Generate PNG and PDF files for new certification
                 if created:
-                    print(f"Génération des fichiers pour certification {certification.id}")
-                    files_generated = generate_certification_files(certification)
-                    print(f"Fichiers générés: {files_generated}")
-                    if not files_generated:
-                        print("Erreur lors de la génération des fichiers de certification")
+                    generate_certification_files(certification)
             
-            # Calculate remaining attempts
             remaining_attempts = max(0, quiz.max_attempts - (attempt_count + 1))
+            question_review = _build_question_review(quiz, answers)
             
             return Response({
                 'attempt': AttemptResultSerializer(attempt).data,
                 'correct_answers': correct_answers_data,
+                'question_review': question_review,
                 'remaining_attempts': remaining_attempts,
                 'certification_obtained': certification is not None
             }, status=status.HTTP_201_CREATED)
             
         except Quiz.DoesNotExist:
             return Response({'error': 'Quiz non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@extend_schema(
+    tags=['Student Portal'],
+    summary='Historique des tentatives de l\'étudiant',
+    description='Retourne toutes les tentatives passées de l\'étudiant connecté',
+    responses={200: AttemptHistorySerializer(many=True)}
+)
+class AttemptListView(ListAPIView):
+    serializer_class = AttemptHistorySerializer
+    permission_classes = [IsStudent]
+
+    def get_queryset(self):
+        return Attempt.objects.filter(user=self.request.user).select_related('quiz').order_by('-attempt_date')
+
+
+@extend_schema(
+    tags=['Student Portal'],
+    summary='Détail et correction d\'une tentative',
+    description='Retourne le score et la correction détaillée question par question d\'une tentative',
+)
+class AttemptDetailView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request, attempt_id):
+        try:
+            attempt = Attempt.objects.select_related('quiz').get(id=attempt_id, user=request.user)
+        except Attempt.DoesNotExist:
+            return Response({'error': 'Tentative introuvable'}, status=status.HTTP_404_NOT_FOUND)
+
+        review = _build_question_review(attempt.quiz, attempt.answers)
+        total_attempts = Attempt.objects.filter(user=request.user, quiz=attempt.quiz).count()
+        remaining_attempts = max(0, attempt.quiz.max_attempts - total_attempts)
+
+        correct_answers_map = {
+            item['question_id']: item['correct_option_id']
+            for item in review
+            if item['correct_option_id']
+        }
+
+        return Response({
+            'attempt': AttemptResultSerializer(attempt).data,
+            'correct_answers': correct_answers_map,
+            'question_review': review,
+            'remaining_attempts': remaining_attempts,
+        })
 
 
 # --- Certification Views ---
@@ -558,6 +740,40 @@ class CertificationListView(ListAPIView):
 
     def get_queryset(self):
         return Certification.objects.filter(user=self.request.user).order_by('-obtained_date')
+
+
+@extend_schema(
+    tags=['Certifications'],
+    summary='Vérifier publiquement une attestation',
+    description='Endpoint public permettant de vérifier l\'authenticité d\'un certificat via son identifiant',
+)
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def verify_certification(request, certification_id):
+    try:
+        certification = Certification.objects.select_related('user', 'quiz').get(id=certification_id)
+    except Certification.DoesNotExist:
+        return Response({'valid': False, 'error': 'Attestation introuvable'}, status=status.HTTP_404_NOT_FOUND)
+
+    student_name = f"{certification.user.first_name} {certification.user.last_name}".strip() or 'Étudiant IT HUB'
+    latest_attempt = (
+        Attempt.objects
+        .filter(user=certification.user, quiz=certification.quiz, passed=True)
+        .order_by('-attempt_date')
+        .first()
+    )
+
+    return Response({
+        'valid': True,
+        'id': str(certification.id),
+        'certificate_code': str(certification.id).split('-')[0].upper(),
+        'student_name': student_name,
+        'quiz_title': certification.quiz.title,
+        'category': certification.quiz.category or 'Certification IT HUB',
+        'trainer_name': certification.quiz.trainer_name or 'Équipe IT HUB',
+        'obtained_date': certification.obtained_date.isoformat(),
+        'score': latest_attempt.score if latest_attempt else None,
+    })
 
 
 @extend_schema(

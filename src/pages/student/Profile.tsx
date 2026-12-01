@@ -1,15 +1,34 @@
-import React, { useEffect, useState } from 'react';
-import { User, Mail, Shield, Phone, Globe, Edit, Save, X, Lock, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  User,
+  Mail,
+  Shield,
+  Phone,
+  Globe,
+  Edit,
+  Save,
+  X,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  Camera,
+  Loader2,
+} from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../api/services';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
 
 export const Profile: React.FC = () => {
   const { user, updateUser } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [profileForm, setProfileForm] = useState({
     first_name: user?.first_name || '',
@@ -40,6 +59,36 @@ export const Profile: React.FC = () => {
   const joinedDate = user?.created_at
     ? new Date(user.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
     : 'Non renseignée';
+
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError('');
+    setSuccess('');
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError('Format non supporté. Utilisez une image PNG, JPG ou WEBP.');
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setError('La photo ne doit pas dépasser 2 Mo.');
+      return;
+    }
+
+    setIsUploadingPhoto(true);
+    try {
+      const updatedUser = await authService.uploadProfileImage(file);
+      updateUser(updatedUser);
+      setSuccess('Votre photo de profil a été mise à jour.');
+    } catch (err: any) {
+      setError(err.message || "Erreur lors de l'envoi de la photo");
+    } finally {
+      setIsUploadingPhoto(false);
+    }
+  };
 
   const handleCancelEdit = () => {
     setProfileForm({
@@ -144,6 +193,29 @@ export const Profile: React.FC = () => {
               {initials}
             </div>
           )}
+
+          <input
+            ref={fileInputRef}
+            id="profile-photo-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handlePhotoChange}
+            className="sr-only"
+          />
+
+          <button
+            type="button"
+            disabled={isUploadingPhoto}
+            onClick={() => fileInputRef.current?.click()}
+            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1222] hover:bg-[#334155]/60 border border-[#334155] text-xs font-semibold text-[#f8fafc] transition-colors disabled:opacity-50"
+          >
+            {isUploadingPhoto ? (
+              <Loader2 size={13} className="animate-spin text-[#2563eb]" />
+            ) : (
+              <Camera size={13} className="text-[#2563eb]" />
+            )}
+            <span>{isUploadingPhoto ? 'Envoi...' : 'Changer la photo'}</span>
+          </button>
 
           <h2 className="text-lg font-bold text-[#f8fafc] mt-4">{fullName}</h2>
           <p className="text-xs text-[#94a3b8] mt-0.5 break-all">{user?.email || 'Adresse non renseignée'}</p>

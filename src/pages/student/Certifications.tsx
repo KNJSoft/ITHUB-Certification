@@ -1,9 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { studentService } from '../../api/services';
 import { Certification } from '../../api/types';
 import { normalizeApiList } from '../../utils/studentStats';
-import { Award, Download, Calendar, Search, ArrowRight } from 'lucide-react';
+import { buildCertificateVerifyUrl } from '../../utils/quizSession';
+import {
+  Award,
+  Download,
+  Calendar,
+  Search,
+  ArrowRight,
+  Eye,
+  Link2,
+  Check,
+  X,
+  ExternalLink,
+  Loader2,
+} from 'lucide-react';
 
 export const Certifications: React.FC = () => {
   const [certs, setCerts] = useState<Certification[]>([]);
@@ -12,6 +25,14 @@ export const Certifications: React.FC = () => {
   const [downloadError, setDownloadError] = useState('');
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [previewCert, setPreviewCert] = useState<Certification | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+
+  const previewUrlRef = useRef<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,11 +55,82 @@ export const Certifications: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        window.URL.revokeObjectURL(previewUrlRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewCert) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closePreview();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewCert]);
+
   const filteredCerts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return certs;
     return certs.filter((cert) => cert.quiz_title.toLowerCase().includes(q));
   }, [certs, searchQuery]);
+
+  const closePreview = () => {
+    if (previewUrlRef.current) {
+      window.URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+    setPreviewError('');
+    setPreviewCert(null);
+  };
+
+  const handleOpenPreview = async (cert: Certification) => {
+    if (previewUrlRef.current) {
+      window.URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewCert(cert);
+    setPreviewUrl(null);
+    setPreviewError('');
+    setPreviewLoading(true);
+    try {
+      const blob = await studentService.downloadCertificationPNG(cert.id);
+      const url = window.URL.createObjectURL(blob);
+      previewUrlRef.current = url;
+      setPreviewUrl(url);
+    } catch (err: any) {
+      setPreviewError(err.message || "Impossible de charger l'aperçu du certificat.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleCopyVerifyLink = async (certId: string) => {
+    const url = buildCertificateVerifyUrl(window.location.origin, certId);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'absolute';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedId(certId);
+    window.setTimeout(() => {
+      setCopiedId((current) => (current === certId ? null : current));
+    }, 2500);
+  };
 
   const handleDownload = async (cert: Certification, format: 'pdf' | 'png') => {
     const key = `${cert.id}:${format}`;
@@ -98,7 +190,7 @@ export const Certifications: React.FC = () => {
             Mes certifications
           </h1>
           <p className="text-sm sm:text-base text-[#94a3b8] mt-1">
-            Retrouvez et téléchargez vos attestations officielles délivrées par IT HUB.
+            Retrouvez, prévisualisez et partagez vos attestations officielles délivrées par IT HUB.
           </p>
         </div>
 
@@ -159,6 +251,7 @@ export const Certifications: React.FC = () => {
           {filteredCerts.map((cert) => {
             const pdfLoading = downloadingKey === `${cert.id}:pdf`;
             const pngLoading = downloadingKey === `${cert.id}:png`;
+            const isCopied = copiedId === cert.id;
             const formattedDate = new Date(cert.obtained_date).toLocaleDateString('fr-FR', {
               day: '2-digit',
               month: 'short',
@@ -168,10 +261,9 @@ export const Certifications: React.FC = () => {
             return (
               <article
                 key={cert.id}
-                className="bg-[#1e293b]/70 border border-[#334155]/80 hover:border-[#2563eb]/60 rounded-2xl p-6 flex flex-col justify-between gap-6 transition-colors duration-150"
+                className="bg-[#1e293b]/70 border border-[#334155]/80 hover:border-[#2563eb]/60 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors duration-150"
               >
                 <div className="flex items-start gap-4 sm:gap-5">
-                  {/* Visual Certificate Emblem echoing the IT HUB certificate palette */}
                   <div
                     aria-hidden="true"
                     className="w-16 h-20 rounded-xl bg-gradient-to-br from-[#0b1222] via-[#1e40af] to-[#2563eb] border border-[#3b82f6]/30 flex flex-col items-center justify-center shrink-0 relative overflow-hidden"
@@ -198,32 +290,148 @@ export const Certifications: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 pt-4 border-t border-[#334155]/60">
-                  <button
-                    type="button"
-                    onClick={() => handleDownload(cert, 'pdf')}
-                    disabled={Boolean(downloadingKey)}
-                    aria-label={`Télécharger le certificat PDF pour ${cert.quiz_title}`}
-                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
-                  >
-                    <Download size={14} />
-                    <span>{pdfLoading ? 'Téléchargement...' : 'Télécharger PDF'}</span>
-                  </button>
+                <div className="space-y-2.5 pt-4 border-t border-[#334155]/60">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(cert, 'pdf')}
+                      disabled={Boolean(downloadingKey)}
+                      aria-label={`Télécharger le certificat PDF pour ${cert.quiz_title}`}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+                    >
+                      <Download size={14} />
+                      <span>{pdfLoading ? 'Téléchargement...' : 'Télécharger PDF'}</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDownload(cert, 'png')}
-                    disabled={Boolean(downloadingKey)}
-                    aria-label={`Télécharger l'image PNG pour ${cert.quiz_title}`}
-                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#0b1222] hover:bg-[#1e293b] border border-[#334155] text-[#f8fafc] text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
-                  >
-                    <Download size={14} className="text-[#94a3b8]" />
-                    <span>{pngLoading ? 'En cours...' : 'PNG'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(cert, 'png')}
+                      disabled={Boolean(downloadingKey)}
+                      aria-label={`Télécharger l'image PNG pour ${cert.quiz_title}`}
+                      className="inline-flex items-center justify-center gap-2 py-2.5 px-3.5 bg-[#0b1222] hover:bg-[#1e293b] border border-[#334155] text-[#f8fafc] text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+                    >
+                      <Download size={14} className="text-[#94a3b8]" />
+                      <span>{pngLoading ? 'En cours...' : 'PNG'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPreview(cert)}
+                      aria-label={`Aperçu du certificat pour ${cert.quiz_title}`}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0b1222]/70 hover:bg-[#0b1222] border border-[#334155]/80 text-[#cbd5e1] hover:text-[#f8fafc] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      <Eye size={14} className="text-[#60a5fa]" />
+                      <span>Aperçu</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyVerifyLink(cert.id)}
+                      aria-label={`Copier le lien de vérification pour ${cert.quiz_title}`}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0b1222]/70 hover:bg-[#0b1222] border border-[#334155]/80 text-[#cbd5e1] hover:text-[#f8fafc] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      {isCopied ? (
+                        <>
+                          <Check size={14} className="text-emerald-400" />
+                          <span className="text-emerald-400">Lien copié</span>
+                        </>
+                      ) : (
+                        <>
+                          <Link2 size={14} className="text-[#94a3b8]" />
+                          <span>Copier le lien</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Certificate Preview Modal */}
+      {previewCert && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cert-preview-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm"
+          onClick={closePreview}
+        >
+          <div
+            className="w-full max-w-4xl bg-[#0f172a] border border-[#334155] rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-[#1e293b] flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs text-[#94a3b8]">Aperçu officiel</p>
+                <h2 id="cert-preview-title" className="text-base sm:text-lg font-bold text-[#f8fafc] truncate">
+                  {previewCert.quiz_title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closePreview}
+                aria-label="Fermer l'aperçu"
+                className="p-2 rounded-xl text-[#94a3b8] hover:text-[#f8fafc] hover:bg-[#1e293b] transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 bg-[#0b1222] flex items-center justify-center min-h-[260px] max-h-[70vh] overflow-auto">
+              {previewLoading ? (
+                <div className="flex flex-col items-center gap-3 text-[#94a3b8] text-sm">
+                  <Loader2 size={24} className="animate-spin text-[#2563eb]" />
+                  <span>Chargement de l&apos;attestation...</span>
+                </div>
+              ) : previewError ? (
+                <div role="alert" className="text-sm text-red-400 text-center max-w-md">
+                  {previewError}
+                </div>
+              ) : previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={`Certificat ${previewCert.quiz_title}`}
+                  className="max-w-full max-h-[60vh] rounded-xl border border-[#334155] object-contain"
+                />
+              ) : null}
+            </div>
+
+            <div className="px-5 py-4 border-t border-[#1e293b] flex flex-wrap items-center justify-between gap-3">
+              <Link
+                to={`/verify/${previewCert.id}`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60a5fa] hover:underline"
+              >
+                <ExternalLink size={13} />
+                <span>Ouvrir la page de vérification</span>
+              </Link>
+
+              <div className="flex items-center gap-2.5 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => handleDownload(previewCert, 'png')}
+                  disabled={Boolean(downloadingKey)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1e293b] hover:bg-[#334155] border border-[#334155] text-xs font-semibold text-[#f8fafc] transition-colors"
+                >
+                  <Download size={14} />
+                  <span>PNG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(previewCert, 'pdf')}
+                  disabled={Boolean(downloadingKey)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-xs font-semibold text-white transition-colors"
+                >
+                  <Download size={14} />
+                  <span>Télécharger PDF</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

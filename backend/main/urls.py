@@ -1,8 +1,9 @@
 from django.urls import path
 from .views import (
     RegisterView, LoginView, ProfileView, ChangePasswordView, token_refresh, verify_email, forgot_password, reset_password,
-    QuizListView, QuizDetailView, QuizAttemptView,
-    CertificationListView, certification_png, certification_pdf,
+    QuizListView, QuizDetailView, QuizAttemptView, quiz_session_progress,
+    AttemptListView, AttemptDetailView,
+    CertificationListView, verify_certification, certification_png, certification_pdf,
     admin_stats, recent_activity, security_data, UserListView, UserCreateView, UserUpdateView, UserDeleteView,
     QuizAdminListView, QuizAdminCreateView, QuizAdminDetailView
 )
@@ -21,10 +22,14 @@ urlpatterns = [
     # Quiz (Student)
     path('quizzes/', QuizListView.as_view(), name='quiz_list'),
     path('quizzes/<uuid:id>/', QuizDetailView.as_view(), name='quiz_detail'),
+    path('quizzes/<uuid:id>/session/', quiz_session_progress, name='quiz_session_progress'),
     path('quizzes/<uuid:id>/attempt/', QuizAttemptView.as_view(), name='quiz_attempt'),
+    path('attempts/', AttemptListView.as_view(), name='attempt_list'),
+    path('attempts/<uuid:attempt_id>/', AttemptDetailView.as_view(), name='attempt_detail'),
     
-    # Certifications (Student)
+    # Certifications (Student + Public verification)
     path('certifications/', CertificationListView.as_view(), name='certification_list'),
+    path('certifications/verify/<uuid:certification_id>/', verify_certification, name='verify_certification'),
     path('certifications/<uuid:certification_id>/png/', certification_png, name='certification_png'),
     path('certifications/<uuid:certification_id>/pdf/', certification_pdf, name='certification_pdf'),
     

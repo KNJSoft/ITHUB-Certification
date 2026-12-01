@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfgen import canvas
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.lib.utils import ImageReader
 from django.core.files.base import ContentFile
 
 
@@ -156,7 +157,30 @@ def _get_certificate_context(certification):
         'score': score,
         'date_label': date_label,
         'cert_code': cert_code,
+        'verification_url': _build_verification_url(certification),
     }
+
+
+def _build_verification_url(certification) -> str:
+    from django.conf import settings
+    base_url = getattr(settings, 'FRONTEND_URL', 'https://ithub-certification.vercel.app').rstrip('/')
+    return f"{base_url}/verify/{certification.id}"
+
+
+def _generate_qr_image(url: str, box_size: int = 10) -> Image.Image | None:
+    try:
+        import qrcode
+    except ImportError:
+        return None
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=box_size,
+        border=2,
+    )
+    qr.add_data(url)
+    qr.make(fit=True)
+    return qr.make_image(fill_color='#050a24', back_color='#f8fafc').convert('RGBA')
 
 
 def _draw_top_right_shapes_pil(canvas_img: Image.Image, right_x: int, top_y: int, size: int) -> None:
@@ -289,26 +313,54 @@ def generate_certification_png(certification):
     date_w = date_bbox[2] - date_bbox[0]
     draw.text((split_x - 36 - date_w, height - 56), ctx['date_label'], fill=(*DATE_BLUE, 255), font=date_font)
 
-    # Cartouche d'identification officiel en bas à droite du panneau sombre
-    stamp_w, stamp_h = 220, 74
-    stamp_x = split_x + (width - split_x - stamp_w) // 2
-    stamp_y = height - 118
-    draw.rounded_rectangle(
-        [stamp_x, stamp_y, stamp_x + stamp_w, stamp_y + stamp_h],
-        radius=12,
-        fill=(*STAMP_BG, 255),
-        outline=(*STAMP_BORDER, 255),
-        width=2,
-    )
-    draw.line([(stamp_x + 18, stamp_y + 1), (stamp_x + stamp_w - 18, stamp_y + 1)], fill=(*TEAL_ACCENT, 255), width=2)
+    # QR code officiel de vérification (ou cartouche d'identification si qrcode indisponible)
+    qr_img = _generate_qr_image(ctx['verification_url'], box_size=10)
+    if qr_img is not None:
+        card_w, card_h = 196, 224
+        card_x = split_x + (width - split_x - card_w) // 2
+        card_y = height - 266
+        draw.rounded_rectangle(
+            [card_x, card_y, card_x + card_w, card_y + card_h],
+            radius=14,
+            fill=(*WHITE_PRIMARY, 255),
+            outline=(*TEAL_ACCENT, 255),
+            width=2,
+        )
+        qr_size = 160
+        qr_resized = qr_img.resize((qr_size, qr_size), Image.Resampling.NEAREST)
+        qr_x = card_x + (card_w - qr_size) // 2
+        qr_y = card_y + 14
+        img.alpha_composite(qr_resized, (qr_x, qr_y))
+        draw = ImageDraw.Draw(img)
 
-    lbl1 = 'ATTESTATION OFFICIELLE'
-    b1 = draw.textbbox((0, 0), lbl1, font=stamp_title_font)
-    draw.text((stamp_x + (stamp_w - (b1[2] - b1[0])) // 2, stamp_y + 16), lbl1, fill=(*TEAL_ACCENT, 255), font=stamp_title_font)
+        lbl_id = f"ID : {ctx['cert_code']}"
+        b_id = draw.textbbox((0, 0), lbl_id, font=stamp_title_font)
+        draw.text(
+            (card_x + (card_w - (b_id[2] - b_id[0])) // 2, card_y + card_h - 32),
+            lbl_id,
+            fill=(*PANEL_DARK, 255),
+            font=stamp_title_font,
+        )
+    else:
+        stamp_w, stamp_h = 220, 74
+        stamp_x = split_x + (width - split_x - stamp_w) // 2
+        stamp_y = height - 118
+        draw.rounded_rectangle(
+            [stamp_x, stamp_y, stamp_x + stamp_w, stamp_y + stamp_h],
+            radius=12,
+            fill=(*STAMP_BG, 255),
+            outline=(*STAMP_BORDER, 255),
+            width=2,
+        )
+        draw.line([(stamp_x + 18, stamp_y + 1), (stamp_x + stamp_w - 18, stamp_y + 1)], fill=(*TEAL_ACCENT, 255), width=2)
 
-    lbl2 = f"ID : {ctx['cert_code']}"
-    b2 = draw.textbbox((0, 0), lbl2, font=stamp_id_font)
-    draw.text((stamp_x + (stamp_w - (b2[2] - b2[0])) // 2, stamp_y + 39), lbl2, fill=(*WHITE_PRIMARY, 255), font=stamp_id_font)
+        lbl1 = 'ATTESTATION OFFICIELLE'
+        b1 = draw.textbbox((0, 0), lbl1, font=stamp_title_font)
+        draw.text((stamp_x + (stamp_w - (b1[2] - b1[0])) // 2, stamp_y + 16), lbl1, fill=(*TEAL_ACCENT, 255), font=stamp_title_font)
+
+        lbl2 = f"ID : {ctx['cert_code']}"
+        b2 = draw.textbbox((0, 0), lbl2, font=stamp_id_font)
+        draw.text((stamp_x + (stamp_w - (b2[2] - b2[0])) // 2, stamp_y + 39), lbl2, fill=(*WHITE_PRIMARY, 255), font=stamp_id_font)
 
     final_img = img.convert('RGB')
     img_bytes = BytesIO()
@@ -488,26 +540,48 @@ def generate_certification_pdf(certification):
     date_w = p.stringWidth(ctx['date_label'], pdf_fonts['bold'], 18)
     p.drawString(split_x - 36 - date_w, 42, ctx['date_label'])
 
-    # Cartouche d'identification officiel en bas à droite
-    stamp_w, stamp_h = 220, 74
-    stamp_x = split_x + (width - split_x - stamp_w) // 2
-    stamp_y = 44
-    p.setFillColorRGB(*_rgb01(STAMP_BG))
-    p.setStrokeColorRGB(*_rgb01(STAMP_BORDER))
-    p.setLineWidth(2)
-    p.roundRect(stamp_x, stamp_y, stamp_w, stamp_h, 12, stroke=1, fill=1)
+    # QR code officiel de vérification (ou cartouche d'identification si qrcode indisponible)
+    qr_img = _generate_qr_image(ctx['verification_url'], box_size=10)
+    if qr_img is not None:
+        card_w, card_h = 196, 224
+        card_x = split_x + (width - split_x - card_w) // 2
+        card_y = 42
+        p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+        p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
+        p.setLineWidth(2)
+        p.roundRect(card_x, card_y, card_w, card_h, 14, stroke=1, fill=1)
 
-    p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
-    p.setLineWidth(2)
-    p.line(stamp_x + 18, stamp_y + stamp_h - 1, stamp_x + stamp_w - 18, stamp_y + stamp_h - 1)
+        qr_buf = BytesIO()
+        qr_img.convert('RGB').save(qr_buf, format='PNG')
+        qr_buf.seek(0)
+        qr_size = 160
+        qr_x = card_x + (card_w - qr_size) // 2
+        qr_y = card_y + card_h - 14 - qr_size
+        p.drawImage(ImageReader(qr_buf), qr_x, qr_y, width=qr_size, height=qr_size)
 
-    p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
-    p.setFont(pdf_fonts['bold'], 13)
-    p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + stamp_h - 28, 'ATTESTATION OFFICIELLE')
+        p.setFillColorRGB(*_rgb01(PANEL_DARK))
+        p.setFont(pdf_fonts['bold'], 13)
+        p.drawCentredString(card_x + card_w / 2, card_y + 16, f"ID : {ctx['cert_code']}")
+    else:
+        stamp_w, stamp_h = 220, 74
+        stamp_x = split_x + (width - split_x - stamp_w) // 2
+        stamp_y = 44
+        p.setFillColorRGB(*_rgb01(STAMP_BG))
+        p.setStrokeColorRGB(*_rgb01(STAMP_BORDER))
+        p.setLineWidth(2)
+        p.roundRect(stamp_x, stamp_y, stamp_w, stamp_h, 12, stroke=1, fill=1)
 
-    p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
-    p.setFont(pdf_fonts['bold'], 16)
-    p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + 18, f"ID : {ctx['cert_code']}")
+        p.setStrokeColorRGB(*_rgb01(TEAL_ACCENT))
+        p.setLineWidth(2)
+        p.line(stamp_x + 18, stamp_y + stamp_h - 1, stamp_x + stamp_w - 18, stamp_y + stamp_h - 1)
+
+        p.setFillColorRGB(*_rgb01(TEAL_ACCENT))
+        p.setFont(pdf_fonts['bold'], 13)
+        p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + stamp_h - 28, 'ATTESTATION OFFICIELLE')
+
+        p.setFillColorRGB(*_rgb01(WHITE_PRIMARY))
+        p.setFont(pdf_fonts['bold'], 16)
+        p.drawCentredString(stamp_x + stamp_w / 2, stamp_y + 18, f"ID : {ctx['cert_code']}")
 
     p.save()
 

@@ -19,8 +19,8 @@ export interface User {
 export interface Option {
   id: string;
   text: string;
-  is_correct: boolean;
-  order: number;
+  is_correct?: boolean;
+  order?: number;
 }
 
 export interface Question {
@@ -49,8 +49,17 @@ export interface Quiz {
   questions?: Question[];
 }
 
+export interface QuizSessionInfo {
+  id: string;
+  started_at: string;
+  expires_at: string;
+  remaining_seconds: number;
+  saved_answers?: Record<string, string>;
+}
+
 export interface QuizDetail extends Quiz {
   questions: Question[];
+  session?: QuizSessionInfo;
 }
 
 export interface Attempt {
@@ -63,6 +72,38 @@ export interface Attempt {
   remaining_attempts: number;
 }
 
+export interface AttemptHistoryItem {
+  id: string;
+  quiz: string;
+  quiz_title: string;
+  quiz_category?: string;
+  score: number;
+  passed: boolean;
+  attempt_date: string;
+  min_score_percentage?: number;
+  questions_count?: number;
+}
+
+export interface QuestionReviewItem {
+  question_id: string;
+  order: number;
+  text: string;
+  selected_option_id: string | null;
+  selected_option_text: string | null;
+  correct_option_id: string | null;
+  correct_option_text: string | null;
+  is_correct: boolean;
+  options: Array<{ id: string; text: string }>;
+}
+
+export interface AttemptSubmissionResult {
+  attempt: Attempt;
+  correct_answers?: Record<string, string>;
+  question_review?: QuestionReviewItem[];
+  remaining_attempts: number;
+  certification_obtained?: boolean;
+}
+
 export interface Certification {
   id: string;
   quiz: string;
@@ -70,6 +111,18 @@ export interface Certification {
   obtained_date: string;
   png_file?: string;
   pdf_file?: string;
+}
+
+export interface CertificateVerification {
+  valid: boolean;
+  id: string;
+  certificate_code: string;
+  student_name: string;
+  quiz_title: string;
+  category: string;
+  trainer_name: string;
+  obtained_date: string;
+  score?: number | null;
 }
 
 export interface AdminStats {

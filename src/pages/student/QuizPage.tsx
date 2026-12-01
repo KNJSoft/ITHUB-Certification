@@ -2,6 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { quizService } from '../../api/services';
 import { QuizDetail } from '../../api/types';
+import { useAuthStore } from '../../store/authStore';
+import {
+  buildQuizDraftKey,
+  clearQuizDraft,
+  readQuizDraft,
+  resolveInitialQuizState,
+  writeQuizDraft,
+} from '../../utils/quizSession';
 import { ChevronRight, ChevronLeft, Flag, Timer, ArrowLeft } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../../lib/utils';
@@ -11,6 +19,7 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 export const QuizPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const userId = useAuthStore((state) => state.user?.id);
 
   const [quiz, setQuiz] = useState<QuizDetail | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -20,17 +29,48 @@ export const QuizPage: React.FC = () => {
   const [error, setError] = useState('');
   const [timeLeft, setTimeLeft] = useState(0);
   const [hasStarted, setHasStarted] = useState(false);
+
   const submittedRef = useRef(false);
+  const hydratedRef = useRef(false);
+  const expiresAtMsRef = useRef(0);
+  const answersRef = useRef<Record<string, string>>({});
+  const quizRef = useRef<QuizDetail | null>(null);
+  const lastSyncedJsonRef = useRef<string>('{}');
+
+  answersRef.current = answers;
+  quizRef.current = quiz;
+
+  const draftKey = id ? buildQuizDraftKey(userId, id) : '';
 
   useEffect(() => {
     let active = true;
+    hydratedRef.current = false;
+    submittedRef.current = false;
+
     const fetchQuiz = async () => {
       try {
-        const data = await quizService.getQuizById(id!);
+        const data: QuizDetail = await quizService.getQuizById(id!);
         if (!active) return;
+
+        const key = buildQuizDraftKey(userId, id!);
+        const draft = readQuizDraft(window.localStorage, key);
+        const initial = resolveInitialQuizState(data, draft, Date.now());
+
+        expiresAtMsRef.current = initial.expiresAtMs;
+        lastSyncedJsonRef.current = JSON.stringify(data.session?.saved_answers || {});
+
         setQuiz(data);
-        setTimeLeft((data.timer_minutes || 30) * 60);
+        setAnswers(initial.answers);
+        setCurrentIdx(initial.currentIdx);
+        setTimeLeft(initial.remainingSeconds);
         setHasStarted(true);
+        hydratedRef.current = true;
+
+        writeQuizDraft(window.localStorage, key, {
+          answers: initial.answers,
+          currentIdx: initial.currentIdx,
+          expiresAtMs: initial.expiresAtMs,
+        });
       } catch (err: any) {
         if (!active) return;
         setError(err.message || 'Erreur lors de la récupération du quiz');
@@ -42,18 +82,48 @@ export const QuizPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, userId]);
+
+  useEffect(() => {
+    if (!hasStarted || !hydratedRef.current || !draftKey) return;
+    writeQuizDraft(window.localStorage, draftKey, {
+      answers,
+      currentIdx,
+      expiresAtMs: expiresAtMsRef.current,
+    });
+  }, [answers, currentIdx, draftKey, hasStarted]);
+
+  useEffect(() => {
+    if (!hasStarted || !hydratedRef.current || submitting || !id) return;
+    const serialized = JSON.stringify(answers);
+    if (serialized === lastSyncedJsonRef.current) return;
+
+    const timeoutId = window.setTimeout(async () => {
+      const saved = await quizService.saveSessionProgress(id, answers);
+      if (saved) {
+        lastSyncedJsonRef.current = serialized;
+      }
+    }, 800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [answers, hasStarted, id, submitting]);
 
   const handleSubmit = useCallback(async () => {
     if (submittedRef.current || !id) return;
     submittedRef.current = true;
     setSubmitting(true);
+    const currentAnswers = answersRef.current;
     try {
-      const result = await quizService.submitQuiz(id, answers);
+      const result = await quizService.submitQuiz(id, currentAnswers);
+      if (draftKey) {
+        clearQuizDraft(window.localStorage, draftKey);
+      }
       navigate(`/app/quiz/${id}/result`, {
         state: {
           result,
           quizId: id,
+          quiz: quizRef.current,
+          answers: currentAnswers,
         },
       });
     } catch (err: any) {
@@ -61,7 +131,7 @@ export const QuizPage: React.FC = () => {
       setSubmitting(false);
       setError(err.message || 'Erreur lors de la soumission du quiz');
     }
-  }, [answers, id, navigate]);
+  }, [draftKey, id, navigate]);
 
   useEffect(() => {
     if (!hasStarted || submitting) return;
@@ -110,8 +180,9 @@ export const QuizPage: React.FC = () => {
   }
 
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
+    const safe = Math.max(0, seconds);
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 

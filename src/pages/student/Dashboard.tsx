@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { quizService, studentService } from '../../api/services';
-import { Certification, Quiz } from '../../api/types';
-import { Play, Search, BookOpen, Award, ArrowUpRight } from 'lucide-react';
+import { AttemptHistoryItem, Certification, Quiz } from '../../api/types';
+import { Play, Search, BookOpen, Award, ArrowUpRight, History, CheckCircle2, XCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import {
   computeStudentStats,
@@ -21,6 +21,8 @@ const DIFFICULTY_LABELS: Record<string, string> = {
 export const Dashboard: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [certifications, setCertifications] = useState<Certification[]>([]);
+  const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
+  const [showAllAttempts, setShowAllAttempts] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,13 +33,15 @@ export const Dashboard: React.FC = () => {
     let active = true;
     const fetchData = async () => {
       try {
-        const [quizzesData, certsData] = await Promise.all([
+        const [quizzesData, certsData, attemptsData] = await Promise.all([
           quizService.getQuizzes(),
           studentService.getCertifications().catch(() => []),
+          studentService.getAttempts().catch(() => []),
         ]);
         if (!active) return;
         setQuizzes(normalizeApiList<Quiz>(quizzesData));
         setCertifications(normalizeApiList<Certification>(certsData));
+        setAttempts(normalizeApiList<AttemptHistoryItem>(attemptsData));
       } catch (err: any) {
         if (!active) return;
         setError(err.message || 'Erreur lors de la récupération des quiz');
@@ -59,6 +63,11 @@ export const Dashboard: React.FC = () => {
   const filteredQuizzes = useMemo(
     () => filterStudentQuizzes(quizzes, searchQuery, filterMode),
     [quizzes, searchQuery, filterMode],
+  );
+
+  const visibleAttempts = useMemo(
+    () => (showAllAttempts ? attempts : attempts.slice(0, 6)),
+    [attempts, showAllAttempts],
   );
 
   if (loading) {
@@ -100,7 +109,7 @@ export const Dashboard: React.FC = () => {
     },
     {
       label: 'Tentatives effectuées',
-      value: stats.totalAttempts,
+      value: Math.max(stats.totalAttempts, attempts.length),
       detail: `${stats.attemptedQuizzesCount} quiz entamés`,
     },
     {
@@ -122,7 +131,7 @@ export const Dashboard: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -326,6 +335,146 @@ export const Dashboard: React.FC = () => {
               );
             })}
           </div>
+        )}
+      </section>
+
+      {/* Historique des tentatives */}
+      <section aria-label="Historique des tentatives" className="space-y-4">
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#1e293b]">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-[#f8fafc]">Historique des tentatives</h2>
+            <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
+              Consultez vos scores précédents et accédez au corrigé détaillé.
+            </p>
+          </div>
+          {attempts.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setShowAllAttempts((prev) => !prev)}
+              className="text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] whitespace-nowrap shrink-0"
+            >
+              {showAllAttempts ? 'Afficher moins' : `Voir tout (${attempts.length})`}
+            </button>
+          )}
+        </div>
+
+        {attempts.length === 0 ? (
+          <div className="bg-[#1e293b]/40 border border-[#334155]/70 rounded-2xl py-10 px-6 text-center">
+            <History size={28} className="text-[#64748b] mx-auto mb-2.5" />
+            <p className="text-sm font-semibold text-[#f8fafc]">Aucune tentative enregistrée</p>
+            <p className="text-xs text-[#94a3b8] mt-1">
+              Vos évaluations passées et leurs corrections détaillées apparaîtront ici.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block bg-[#1e293b]/60 border border-[#334155]/80 rounded-2xl overflow-hidden">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#334155]/70 text-xs font-medium text-[#94a3b8] bg-[#0b1222]/50">
+                    <th className="py-3.5 px-5">Évaluation</th>
+                    <th className="py-3.5 px-4">Date</th>
+                    <th className="py-3.5 px-4">Score</th>
+                    <th className="py-3.5 px-4">Statut</th>
+                    <th className="py-3.5 px-5 text-right">Correction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#334155]/50 text-sm">
+                  {visibleAttempts.map((attempt) => {
+                    const formattedDate = new Date(attempt.attempt_date).toLocaleDateString('fr-FR', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    });
+                    return (
+                      <tr key={attempt.id} className="hover:bg-[#1e293b]/80 transition-colors">
+                        <td className="py-3.5 px-5 font-semibold text-[#f8fafc]">
+                          <div>{attempt.quiz_title}</div>
+                          {attempt.quiz_category && (
+                            <div className="text-xs font-normal text-[#94a3b8]">{attempt.quiz_category}</div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#94a3b8]">
+                          {formattedDate}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums font-bold text-[#f8fafc]">
+                          {attempt.score}%
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap',
+                              attempt.passed ? 'text-emerald-400' : 'text-red-400',
+                            )}
+                          >
+                            {attempt.passed ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                            <span>{attempt.passed ? 'Validé' : 'Non validé'}</span>
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-5 text-right">
+                          <Link
+                            to={`/app/attempts/${attempt.id}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0b1222] hover:bg-[#2563eb] border border-[#334155] hover:border-[#2563eb] text-xs font-semibold text-[#f8fafc] transition-colors whitespace-nowrap"
+                          >
+                            <span>Voir la correction</span>
+                            <ArrowUpRight size={13} />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile List */}
+            <div className="md:hidden space-y-3">
+              {visibleAttempts.map((attempt) => {
+                const formattedDate = new Date(attempt.attempt_date).toLocaleDateString('fr-FR', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                });
+                return (
+                  <div
+                    key={attempt.id}
+                    className="bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#f8fafc] truncate">{attempt.quiz_title}</p>
+                        <p className="text-xs font-mono tabular-nums text-[#94a3b8] mt-0.5">{formattedDate}</p>
+                      </div>
+                      <span className="font-mono tabular-nums font-bold text-sm text-[#f8fafc] shrink-0">
+                        {attempt.score}%
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-[#334155]/60">
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1.5 text-xs font-semibold',
+                          attempt.passed ? 'text-emerald-400' : 'text-red-400',
+                        )}
+                      >
+                        {attempt.passed ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                        <span>{attempt.passed ? 'Validé' : 'Non validé'}</span>
+                      </span>
+
+                      <Link
+                        to={`/app/attempts/${attempt.id}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0b1222] border border-[#334155] text-xs font-semibold text-[#f8fafc]"
+                      >
+                        <span>Voir la correction</span>
+                        <ArrowUpRight size={13} />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
     </div>

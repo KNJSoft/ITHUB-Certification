@@ -242,6 +242,11 @@ CSRF_TRUSTED_ORIGINS = _env_list(
     ],
 )
 
+FRONTEND_URL = os.environ.get(
+    'FRONTEND_URL',
+    'https://ithub-certification.vercel.app',
+).strip().rstrip('/')
+
 # drf-spectacular Configuration
 SPECTACULAR_SETTINGS = {
     'TITLE': 'IT HUB Certification',

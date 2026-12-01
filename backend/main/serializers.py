@@ -65,6 +65,18 @@ class UserProfileSerializer(serializers.ModelSerializer):
             return obj.profile_image.url
         return None
 
+    def validate_profile_image(self, image):
+        if not image:
+            return image
+        max_bytes = 2 * 1024 * 1024
+        if image.size > max_bytes:
+            raise serializers.ValidationError("L'image de profil ne doit pas dépasser 2 Mo.")
+        content_type = getattr(image, 'content_type', '') or ''
+        allowed_types = {'image/jpeg', 'image/jpg', 'image/png', 'image/webp'}
+        if content_type and content_type.lower() not in allowed_types:
+            raise serializers.ValidationError('Format accepté : JPEG, PNG ou WEBP.')
+        return image
+
 
 # --- Quiz Serializers ---
 class OptionSerializer(serializers.ModelSerializer):
@@ -73,8 +85,22 @@ class OptionSerializer(serializers.ModelSerializer):
         fields = ('id', 'text', 'is_correct')
 
 
+class StudentOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Option
+        fields = ('id', 'text')
+
+
 class QuestionSerializer(serializers.ModelSerializer):
     options = OptionSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Question
+        fields = ('id', 'text', 'order', 'options')
+
+
+class StudentQuestionSerializer(serializers.ModelSerializer):
+    options = StudentOptionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Question
@@ -103,7 +129,7 @@ class QuizListSerializer(serializers.ModelSerializer):
 
 
 class QuizDetailSerializer(serializers.ModelSerializer):
-    questions = QuestionSerializer(many=True, read_only=True)
+    questions = StudentQuestionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Quiz
@@ -190,6 +216,30 @@ class AttemptResultSerializer(serializers.ModelSerializer):
     def get_remaining_attempts(self, obj):
         total_attempts = Attempt.objects.filter(user=obj.user, quiz=obj.quiz).count()
         return max(0, obj.quiz.max_attempts - total_attempts)
+
+
+class AttemptHistorySerializer(serializers.ModelSerializer):
+    quiz_title = serializers.CharField(source='quiz.title', read_only=True)
+    quiz_category = serializers.CharField(source='quiz.category', read_only=True)
+    min_score_percentage = serializers.IntegerField(source='quiz.min_score_percentage', read_only=True)
+    questions_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Attempt
+        fields = (
+            'id',
+            'quiz',
+            'quiz_title',
+            'quiz_category',
+            'score',
+            'passed',
+            'attempt_date',
+            'min_score_percentage',
+            'questions_count',
+        )
+
+    def get_questions_count(self, obj):
+        return obj.quiz.questions.count()
 
 
 # --- Certification Serializers ---
