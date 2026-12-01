@@ -4,8 +4,9 @@ from .views import (
     QuizListView, QuizDetailView, QuizAttemptView, quiz_session_progress,
     AttemptListView, AttemptDetailView,
     CertificationListView, verify_certification, certification_png, certification_pdf,
-    admin_stats, recent_activity, security_data, UserListView, UserCreateView, UserUpdateView, UserDeleteView,
-    QuizAdminListView, QuizAdminCreateView, QuizAdminDetailView
+    admin_stats, recent_activity, security_data, admin_device_revoke, UserListView, UserCreateView, UserUpdateView, UserDeleteView,
+    QuizAdminListView, QuizAdminCreateView, QuizAdminDetailView, admin_quiz_toggle, admin_quiz_duplicate, admin_quiz_results,
+    AdminSettingsView
 )
 
 urlpatterns = [
@@ -37,6 +38,8 @@ urlpatterns = [
     path('admin/stats/', admin_stats, name='admin_stats'),
     path('admin/recent-activity/', recent_activity, name='admin_recent_activity'),
     path('admin/security/', security_data, name='admin_security'),
+    path('admin/security/devices/<uuid:device_id>/revoke/', admin_device_revoke, name='admin_device_revoke'),
+    path('admin/settings/', AdminSettingsView.as_view(), name='admin_settings'),
     path('admin/users/', UserListView.as_view(), name='admin_users'),
     path('admin/users/create/', UserCreateView.as_view(), name='admin_user_create'),
     path('admin/users/<uuid:user_id>/', UserUpdateView.as_view(), name='admin_user_update'),
@@ -44,4 +47,7 @@ urlpatterns = [
     path('admin/quizzes/', QuizAdminListView.as_view(), name='admin_quiz_list'),
     path('admin/quizzes/create/', QuizAdminCreateView.as_view(), name='admin_quiz_create'),
     path('admin/quizzes/<uuid:quiz_id>/', QuizAdminDetailView.as_view(), name='admin_quiz_detail'),
+    path('admin/quizzes/<uuid:quiz_id>/toggle/', admin_quiz_toggle, name='admin_quiz_toggle'),
+    path('admin/quizzes/<uuid:quiz_id>/duplicate/', admin_quiz_duplicate, name='admin_quiz_duplicate'),
+    path('admin/quizzes/<uuid:quiz_id>/results/', admin_quiz_results, name='admin_quiz_results'),
 ]

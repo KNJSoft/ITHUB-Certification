@@ -470,3 +470,26 @@ class IP(models.Model):
         username = self.user.username if self.user else 'Anonymous'
         return f"{self.ip} - {username}"
         # return f"{self.user} {self.ip}"
+
+
+class PlatformSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    platform_name = models.CharField(max_length=150, default='IT HUB Certification')
+    support_email = models.EmailField(default='support@ithub.bj')
+    default_min_score_percentage = models.PositiveIntegerField(default=80)
+    default_max_attempts = models.PositiveIntegerField(default=2)
+    default_timer_minutes = models.PositiveIntegerField(default=30)
+    default_validity_hours = models.PositiveIntegerField(default=24)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Paramètres de la plateforme"
+        verbose_name_plural = "Paramètres de la plateforme"
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return self.platform_name

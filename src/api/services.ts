@@ -245,6 +245,33 @@ export const quizService = {
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération du quiz');
     }
+  },
+
+  toggleQuizActive: async (quizId: string) => {
+    try {
+      const response = await api.patch(`/admin/quizzes/${quizId}/toggle/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du changement de statut du quiz');
+    }
+  },
+
+  duplicateQuiz: async (quizId: string) => {
+    try {
+      const response = await api.post(`/admin/quizzes/${quizId}/duplicate/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la duplication du quiz');
+    }
+  },
+
+  getAdminQuizResults: async (quizId: string) => {
+    try {
+      const response = await api.get(`/admin/quizzes/${quizId}/results/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des résultats du quiz');
+    }
   }
 };
 
@@ -259,22 +286,30 @@ export const adminService = {
     }
   },
   
-  getRecentActivity: async (page: number = 1, pageSize: number = 10) => {
+  getRecentActivity: async (page: number = 1, pageSize: number = 10, type: string = 'all') => {
     try {
-      const response = await api.get('/admin/recent-activity/', {
-        params: { page, page_size: pageSize }
-      });
+      const params: Record<string, string | number> = { page, page_size: pageSize };
+      if (type && type !== 'all') {
+        params.type = type;
+      }
+      const response = await api.get('/admin/recent-activity/', { params });
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération de l\'activité récente');
     }
   },
   
-  getUsers: async (page: number = 1, pageSize: number = 10) => {
+  getUsers: async (
+    page: number = 1,
+    pageSize: number = 10,
+    filters?: { role?: string; certified?: string; search?: string }
+  ) => {
     try {
-      const response = await api.get('/admin/users/', {
-        params: { page, page_size: pageSize }
-      });
+      const params: Record<string, string | number> = { page, page_size: pageSize };
+      if (filters?.role && filters.role !== 'all') params.role = filters.role;
+      if (filters?.certified && filters.certified !== 'all') params.certified = filters.certified;
+      if (filters?.search?.trim()) params.search = filters.search.trim();
+      const response = await api.get('/admin/users/', { params });
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des utilisateurs');
@@ -314,6 +349,33 @@ export const adminService = {
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des données de sécurité');
+    }
+  },
+
+  revokeDevice: async (deviceId: string) => {
+    try {
+      const response = await api.post(`/admin/security/devices/${deviceId}/revoke/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la révocation de l\'appareil');
+    }
+  },
+
+  getSettings: async () => {
+    try {
+      const response = await api.get('/admin/settings/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des paramètres');
+    }
+  },
+
+  updateSettings: async (settingsData: any) => {
+    try {
+      const response = await api.patch('/admin/settings/', settingsData);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de l\'enregistrement des paramètres');
     }
   }
 };

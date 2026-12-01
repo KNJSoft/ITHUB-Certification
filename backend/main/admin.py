@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import User, Quiz, Question, Option, Attempt, Certification
+from .models import User, Quiz, Question, Option, Attempt, Certification, PlatformSettings
 
 
 @admin.register(User)
@@ -67,3 +67,9 @@ class CertificationAdmin(admin.ModelAdmin):
     search_fields = ('user__email', 'quiz__title')
     ordering = ('-obtained_date',)
     readonly_fields = ('id', 'obtained_date')
+
+
+@admin.register(PlatformSettings)
+class PlatformSettingsAdmin(admin.ModelAdmin):
+    list_display = ('platform_name', 'support_email', 'default_min_score_percentage', 'default_max_attempts', 'updated_at')
+

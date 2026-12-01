@@ -46,6 +46,8 @@ export interface Quiz {
   created_at: string;
   questions_count?: number;
   attempts_count?: number;
+  certifications_count?: number;
+  pass_rate?: number;
   questions?: Question[];
 }
 
@@ -125,9 +127,21 @@ export interface CertificateVerification {
   score?: number | null;
 }
 
+export interface QuizPerformanceItem {
+  id: string;
+  title: string;
+  category: string;
+  attempts_count: number;
+  passed_count: number;
+  certifications_count: number;
+  pass_rate: number;
+  is_active: boolean;
+}
+
 export interface AdminStats {
   total_users: number;
   total_quizzes: number;
+  active_quizzes?: number;
   total_attempts: number;
   total_certifications: number;
   success_rate: number;
@@ -135,6 +149,43 @@ export interface AdminStats {
   quizzes_growth: number;
   attempts_growth: number;
   certifications_growth: number;
+  quiz_performance?: QuizPerformanceItem[];
+}
+
+export interface AdminQuizAttemptItem {
+  id: string;
+  user_id: string;
+  student_name: string;
+  student_email: string;
+  score: number;
+  passed: boolean;
+  attempt_date: string;
+  certified: boolean;
+}
+
+export interface AdminQuizResultsResponse {
+  quiz: {
+    id: string;
+    title: string;
+    category: string;
+    min_score_percentage: number;
+    max_attempts: number;
+    total_attempts: number;
+    passed_attempts: number;
+    pass_rate: number;
+    certifications_count: number;
+  };
+  attempts: AdminQuizAttemptItem[];
+}
+
+export interface PlatformSettings {
+  platform_name: string;
+  support_email: string;
+  default_min_score_percentage: number;
+  default_max_attempts: number;
+  default_timer_minutes: number;
+  default_validity_hours: number;
+  updated_at?: string;
 }
 
 export interface UserListItem extends User {
