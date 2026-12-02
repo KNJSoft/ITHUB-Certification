@@ -11,6 +11,8 @@ export interface User {
   phone_number?: string;
   country?: string;
   country_code?: string;
+  points?: number;
+  badges_count?: number;
   created_at: string;
   is_verified?: boolean;
   is_active?: boolean;
@@ -98,12 +100,25 @@ export interface QuestionReviewItem {
   options: Array<{ id: string; text: string }>;
 }
 
+export interface UnlockedBadgeSummary {
+  id: string;
+  name: string;
+  description?: string;
+  icon: string;
+  color: string;
+  points_reward?: number;
+}
+
 export interface AttemptSubmissionResult {
   attempt: Attempt;
   correct_answers?: Record<string, string>;
   question_review?: QuestionReviewItem[];
   remaining_attempts: number;
   certification_obtained?: boolean;
+  points_earned?: number;
+  total_points?: number;
+  rewards_breakdown?: Array<{ label: string; points: number }>;
+  newly_unlocked_badges?: UnlockedBadgeSummary[];
 }
 
 export interface Certification {
@@ -136,6 +151,31 @@ export interface QuizPerformanceItem {
   certifications_count: number;
   pass_rate: number;
   is_active: boolean;
+  average_rating?: number | null;
+  reviews_count?: number;
+}
+
+export interface DailyActivityPoint {
+  date: string;
+  label: string;
+  attempts: number;
+  passed: number;
+  certifications: number;
+}
+
+export interface FeedbackSummary {
+  average_rating: number;
+  total_reviews: number;
+  distribution: Record<string, number>;
+}
+
+export interface CountryLeaderboardStat {
+  country: string;
+  country_code?: string;
+  members_count: number;
+  total_points: number;
+  average_points?: number;
+  certifications_count: number;
 }
 
 export interface AdminStats {
@@ -150,6 +190,15 @@ export interface AdminStats {
   attempts_growth: number;
   certifications_growth: number;
   quiz_performance?: QuizPerformanceItem[];
+  daily_activity?: DailyActivityPoint[];
+  feedback_summary?: FeedbackSummary;
+  top_countries?: CountryLeaderboardStat[];
+  badges_summary?: {
+    total_badges: number;
+    active_badges: number;
+    total_unlocks: number;
+  };
+  active_polls_count?: number;
 }
 
 export interface AdminQuizAttemptItem {
@@ -163,6 +212,20 @@ export interface AdminQuizAttemptItem {
   certified: boolean;
 }
 
+export interface QuizFeedbackItem {
+  id: string;
+  quiz: string;
+  quiz_title: string;
+  user: string;
+  user_name: string;
+  user_email: string;
+  user_country?: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AdminQuizResultsResponse {
   quiz: {
     id: string;
@@ -174,8 +237,11 @@ export interface AdminQuizResultsResponse {
     passed_attempts: number;
     pass_rate: number;
     certifications_count: number;
+    average_rating?: number | null;
+    reviews_count?: number;
   };
   attempts: AdminQuizAttemptItem[];
+  feedbacks?: QuizFeedbackItem[];
 }
 
 export interface PlatformSettings {
@@ -190,6 +256,112 @@ export interface PlatformSettings {
 
 export interface UserListItem extends User {
   certifications_count: number;
+  badges_count?: number;
   is_verified?: boolean;
   is_active?: boolean;
+}
+
+export type BadgeCriteriaType =
+  | 'attempts_count'
+  | 'quizzes_passed'
+  | 'certifications_count'
+  | 'points_reached'
+  | 'perfect_score'
+  | 'feedback_count'
+  | 'votes_count';
+
+export interface BadgeItem {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  criteria_type: BadgeCriteriaType;
+  threshold_value: number;
+  points_reward: number;
+  is_active?: boolean;
+  unlocked_count?: number;
+  unlocked?: boolean;
+  unlocked_at?: string | null;
+  current_value?: number;
+  progress_percentage?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  id: string;
+  name: string;
+  country: string;
+  country_code?: string;
+  profile_image_url?: string | null;
+  points: number;
+  certifications_count: number;
+  badges_count: number;
+  badges: UnlockedBadgeSummary[];
+}
+
+export interface PointTransactionItem {
+  id: string;
+  points: number;
+  reason: string;
+  category: string;
+  created_at: string;
+}
+
+export interface LeaderboardResponse {
+  global_leaderboard: LeaderboardEntry[];
+  country_leaderboard: LeaderboardEntry[];
+  selected_country: string;
+  countries: CountryLeaderboardStat[];
+  badges: BadgeItem[];
+  me: {
+    id: string;
+    name: string;
+    country: string;
+    points: number;
+    global_rank: number | null;
+    country_rank: number | null;
+    total_students: number;
+    unlocked_badges_count: number;
+    total_badges_count: number;
+    metrics: Record<string, number>;
+    recent_transactions: PointTransactionItem[];
+  };
+}
+
+export interface ThemeOptionItem {
+  id?: string;
+  title: string;
+  description?: string;
+  order?: number;
+  votes_count?: number;
+  percentage?: number;
+}
+
+export interface ThemePollItem {
+  id: string;
+  title: string;
+  description: string;
+  expiration_date: string;
+  is_active: boolean;
+  is_expired: boolean;
+  is_open: boolean;
+  total_votes: number;
+  user_voted_option_id: string | null;
+  options: ThemeOptionItem[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AdminFeedbackResponse {
+  summary: FeedbackSummary;
+  per_quiz: Array<{
+    quiz_id: string;
+    quiz_title: string;
+    average_rating: number;
+    reviews_count: number;
+  }>;
+  results: QuizFeedbackItem[];
 }

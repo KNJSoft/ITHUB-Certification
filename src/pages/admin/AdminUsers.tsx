@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminService } from '../../api/services';
 import { UserListItem } from '../../api/types';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { UserAvatar } from '../../components/UserAvatar';
 import { downloadCsv, filterUsersList } from '../../utils/adminExport';
 import {
   Search,
@@ -390,17 +391,14 @@ export const AdminUsers: React.FC = () => {
                   <tr key={u.id} className="group hover:bg-[#7c3aed08] transition-colors">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3.5">
-                        {u.profile_image_url ? (
-                          <img
-                            src={u.profile_image_url}
-                            alt={`${u.first_name} ${u.last_name}`}
-                            className="w-10 h-10 rounded-xl object-cover border border-[#7c3aed30]"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] rounded-xl flex items-center justify-center font-black text-white text-xs shrink-0">
-                            {(u.first_name?.charAt(0) || u.email.charAt(0)).toUpperCase()}
-                          </div>
-                        )}
+                        <UserAvatar
+                          profileImageUrl={u.profile_image_url}
+                          profileImage={u.profile_image}
+                          name={`${u.first_name} ${u.last_name}`}
+                          initials={(u.first_name?.charAt(0) || u.email.charAt(0)).toUpperCase()}
+                          className="w-10 h-10 rounded-xl object-cover border border-[#7c3aed30] shrink-0"
+                          fallbackClassName="w-10 h-10 bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] rounded-xl flex items-center justify-center font-black text-white text-xs shrink-0"
+                        />
                         <div className="min-w-0">
                           <p className="font-bold text-white text-sm truncate">
                             {u.first_name} {u.last_name}

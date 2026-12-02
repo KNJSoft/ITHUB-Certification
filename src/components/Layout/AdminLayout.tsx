@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { authService } from '../../api/services';
+import { UserAvatar } from '../UserAvatar';
 import {
   LayoutDashboard,
   FileText,
@@ -11,6 +13,8 @@ import {
   User,
   Activity,
   Shield,
+  Award,
+  Vote,
   Menu,
   X,
 } from 'lucide-react';
@@ -18,10 +22,27 @@ import { cn } from '../../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
 export const AdminLayout: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .getCurrentUser()
+      .then((freshUser) => {
+        if (active && freshUser) {
+          updateUser(freshUser);
+        }
+      })
+      .catch(() => {
+        // Keep cached user state on background refresh errors
+      });
+    return () => {
+      active = false;
+    };
+  }, [updateUser]);
 
   const handleLogout = () => {
     logout();
@@ -30,16 +51,19 @@ export const AdminLayout: React.FC = () => {
 
   const navItems = [
     { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+    { name: 'Gérer les Quiz', path: '/admin/quizzes', icon: FileText },
+    { name: 'Badges & Points', path: '/admin/badges', icon: Award },
+    { name: 'Communauté & Votes', path: '/admin/community', icon: Vote },
+    { name: 'Utilisateurs', path: '/admin/users', icon: Users },
     { name: 'Activité Récente', path: '/admin/activity', icon: Activity },
     { name: 'Sécurité', path: '/admin/security', icon: Shield },
-    { name: 'Gérer les Quiz', path: '/admin/quizzes', icon: FileText },
-    { name: 'Utilisateurs', path: '/admin/users', icon: Users },
     { name: 'Mon Profil', path: '/admin/profile', icon: User },
     { name: 'Paramètres', path: '/admin/settings', icon: Settings },
   ];
 
   const currentSection =
     navItems.find((item) => location.pathname.startsWith(item.path))?.name || 'Administration';
+  const fullName = user ? `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email : 'Administrateur';
   const initials =
     `${user?.first_name?.charAt(0) || ''}${user?.last_name?.charAt(0) || ''}`.toUpperCase() || 'AD';
 
@@ -94,7 +118,7 @@ export const AdminLayout: React.FC = () => {
               onClick={() => setIsSidebarOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group',
+                  'flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 group',
                   isActive
                     ? 'bg-[#7c3aed] text-white shadow-lg shadow-[#7c3aed]/25'
                     : 'text-[#94a3b8] hover:bg-[#7c3aed15] hover:text-[#e9d5ff]'
@@ -104,10 +128,10 @@ export const AdminLayout: React.FC = () => {
               {({ isActive }) => (
                 <>
                   <item.icon
-                    size={18}
+                    size={17}
                     className={cn(isActive ? 'text-white' : 'text-[#a78bfa]/70 group-hover:text-[#c4b5fd]')}
                   />
-                  <span className="font-bold text-sm tracking-wide">{item.name}</span>
+                  <span className="font-bold text-sm tracking-wide truncate">{item.name}</span>
                 </>
               )}
             </NavLink>
@@ -116,20 +140,17 @@ export const AdminLayout: React.FC = () => {
 
         <div className="p-4 border-t border-[#7c3aed15] space-y-3">
           <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#7c3aed10] border border-[#7c3aed20]">
-            {user?.profile_image_url ? (
-              <img
-                src={user.profile_image_url}
-                alt="Avatar administrateur"
-                className="w-9 h-9 rounded-lg object-cover border border-[#7c3aed40]"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-lg bg-[#7c3aed] flex items-center justify-center font-black text-white text-xs">
-                {initials}
-              </div>
-            )}
+            <UserAvatar
+              profileImageUrl={user?.profile_image_url}
+              profileImage={user?.profile_image}
+              name="Avatar administrateur"
+              initials={initials}
+              className="w-9 h-9 rounded-lg object-cover border border-[#7c3aed40] shrink-0"
+              fallbackClassName="w-9 h-9 rounded-lg bg-[#7c3aed] flex items-center justify-center font-black text-white text-xs shrink-0"
+            />
             <div className="min-w-0">
               <p className="text-xs font-black text-white truncate">
-                {user ? `${user.first_name} ${user.last_name}`.trim() || user.email : 'Administrateur'}
+                {fullName}
               </p>
               <p className="text-[10px] text-[#a78bfa] font-bold uppercase tracking-wider truncate">
                 Espace Admin
@@ -175,9 +196,16 @@ export const AdminLayout: React.FC = () => {
               type="button"
               onClick={() => navigate('/admin/profile')}
               aria-label="Mon profil administrateur"
-              className="flex items-center gap-2.5 bg-[#7c3aed15] hover:bg-[#7c3aed] text-white px-3 py-2 rounded-xl border border-[#7c3aed30] transition-all active:scale-95"
+              className="flex items-center gap-2.5 bg-[#7c3aed15] hover:bg-[#7c3aed] text-white px-3 py-1.5 rounded-xl border border-[#7c3aed30] transition-all active:scale-95"
             >
-              <User size={16} className="text-[#c4b5fd]" />
+              <UserAvatar
+                profileImageUrl={user?.profile_image_url}
+                profileImage={user?.profile_image}
+                name={fullName}
+                initials={initials}
+                className="w-7 h-7 rounded-lg object-cover"
+                fallbackClassName="w-7 h-7 rounded-lg bg-[#7c3aed] flex items-center justify-center font-black text-white text-[10px]"
+              />
               <span className="hidden sm:inline text-xs font-bold">
                 {user?.first_name || 'Profil'}
               </span>

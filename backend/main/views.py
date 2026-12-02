@@ -9,7 +9,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, Q, Sum
 from django.http import HttpResponse
 from django.core.mail import send_mail
 from django.conf import settings
@@ -17,12 +17,39 @@ from django.utils.crypto import get_random_string
 from django.template.loader import render_to_string
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
-from .models import User, Quiz, Question, Option, Attempt, Certification, Device, IP, QuizSession, PlatformSettings
+from .models import (
+    User,
+    Quiz,
+    Question,
+    Option,
+    Attempt,
+    Certification,
+    Device,
+    IP,
+    QuizSession,
+    PlatformSettings,
+    PointTransaction,
+    Badge,
+    UserBadge,
+    QuizFeedback,
+    ThemePoll,
+    ThemeOption,
+    ThemeVote,
+)
 from .serializers import (
     UserRegistrationSerializer, UserUpdateSerializer, UserLoginSerializer, UserProfileSerializer,
     QuizListSerializer, QuizDetailSerializer, QuizCreateSerializer, QuizAdminSerializer, QuizAdminUpdateSerializer,
     AttemptSubmitSerializer, AttemptResultSerializer, AttemptHistorySerializer, CertificationSerializer,
-    UserListSerializer, StatsSerializer, PlatformSettingsSerializer
+    UserListSerializer, StatsSerializer, PlatformSettingsSerializer,
+    BadgeSerializer, QuizFeedbackSerializer, ThemePollSerializer, ThemePollCreateUpdateSerializer,
+    _build_media_url,
+)
+from .gamification import (
+    award_points,
+    compute_user_metrics,
+    ensure_default_badges,
+    evaluate_and_unlock_badges,
+    process_quiz_attempt_rewards,
 )
 from .utils import (
     generate_certification_files,
@@ -240,7 +267,7 @@ def verify_email(request):
         
         return Response({
             'message': 'Email vérifié avec succès',
-            'user': UserProfileSerializer(user).data,
+            'user': UserProfileSerializer(user, context={'request': request}).data,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
         }, status=status.HTTP_200_OK)
@@ -300,7 +327,7 @@ class LoginView(APIView):
 
             refresh = RefreshToken.for_user(user)
             return Response({
-                'user': UserProfileSerializer(user).data,
+                'user': UserProfileSerializer(user, context={'request': request}).data,
                 'access': str(refresh.access_token),
                 'refresh': str(refresh),
             }, status=status.HTTP_200_OK)
@@ -658,24 +685,36 @@ class QuizAttemptView(APIView):
             
             # Create certification if passed and doesn't exist
             certification = None
+            certification_created = False
             if passed:
-                certification, created = Certification.objects.get_or_create(
+                certification, certification_created = Certification.objects.get_or_create(
                     user=request.user,
                     quiz=quiz,
                     defaults={'obtained_date': timezone.now()}
                 )
-                if created:
+                if certification_created:
                     generate_certification_files(certification)
-            
+
+            rewards = process_quiz_attempt_rewards(
+                request.user,
+                quiz,
+                attempt,
+                certification_created,
+            )
+
             remaining_attempts = max(0, quiz.max_attempts - (attempt_count + 1))
             question_review = _build_question_review(quiz, answers)
-            
+
             return Response({
                 'attempt': AttemptResultSerializer(attempt).data,
                 'correct_answers': correct_answers_data,
                 'question_review': question_review,
                 'remaining_attempts': remaining_attempts,
-                'certification_obtained': certification is not None
+                'certification_obtained': certification is not None,
+                'points_earned': rewards['points_earned'],
+                'total_points': rewards['total_points'],
+                'rewards_breakdown': rewards['rewards_breakdown'],
+                'newly_unlocked_badges': rewards['newly_unlocked_badges'],
             }, status=status.HTTP_201_CREATED)
             
         except Quiz.DoesNotExist:
@@ -953,6 +992,8 @@ def admin_stats(request):
             total_attempts_count=Count('attempts', distinct=True),
             passed_attempts_count=Count('attempts', filter=Q(attempts__passed=True), distinct=True),
             certs_count=Count('certifications', distinct=True),
+            avg_rating=Avg('feedbacks__rating'),
+            reviews_count=Count('feedbacks', distinct=True),
         )
         .order_by('-total_attempts_count', '-created_at')[:6]
     )
@@ -968,8 +1009,71 @@ def admin_stats(request):
             'certifications_count': q.certs_count,
             'pass_rate': rate,
             'is_active': q.is_active,
+            'average_rating': round(float(q.avg_rating), 1) if q.avg_rating is not None else None,
+            'reviews_count': q.reviews_count,
         })
-    
+
+    # 14-day daily trend series for charts
+    now = timezone.now()
+    daily_activity = []
+    for offset in range(13, -1, -1):
+        day_dt = now - timedelta(days=offset)
+        day_date = day_dt.date()
+        day_attempts_qs = Attempt.objects.filter(attempt_date__date=day_date)
+        day_attempts = day_attempts_qs.count()
+        day_passed = day_attempts_qs.filter(passed=True).count()
+        day_certs = Certification.objects.filter(obtained_date__date=day_date).count()
+        daily_activity.append({
+            'date': day_date.isoformat(),
+            'label': day_dt.strftime('%d/%m'),
+            'attempts': day_attempts,
+            'passed': day_passed,
+            'certifications': day_certs,
+        })
+
+    # Feedback & Rating summary
+    feedback_agg = QuizFeedback.objects.aggregate(avg=Avg('rating'), total=Count('id'))
+    rating_distribution = {
+        str(star): QuizFeedback.objects.filter(rating=star).count()
+        for star in range(5, 0, -1)
+    }
+    feedback_summary = {
+        'average_rating': round(float(feedback_agg['avg']), 2) if feedback_agg['avg'] is not None else 0.0,
+        'total_reviews': feedback_agg['total'] or 0,
+        'distribution': rating_distribution,
+    }
+
+    # Top Countries breakdown
+    countries_qs = (
+        User.objects.filter(role='student')
+        .exclude(Q(country__isnull=True) | Q(country=''))
+        .values('country', 'country_code')
+        .annotate(
+            members_count=Count('id', distinct=True),
+            total_points=Sum('points'),
+            certifications_count=Count('certifications', distinct=True),
+        )
+        .order_by('-total_points', '-members_count')[:6]
+    )
+    top_countries = [
+        {
+            'country': row['country'],
+            'country_code': row['country_code'] or '',
+            'members_count': row['members_count'],
+            'total_points': row['total_points'] or 0,
+            'certifications_count': row['certifications_count'],
+        }
+        for row in countries_qs
+    ]
+
+    ensure_default_badges()
+    badges_summary = {
+        'total_badges': Badge.objects.count(),
+        'active_badges': Badge.objects.filter(is_active=True).count(),
+        'total_unlocks': UserBadge.objects.count(),
+    }
+    active_polls_count = ThemePoll.objects.filter(is_active=True, expiration_date__gt=now).count()
+
     data = {
         'total_users': total_users,
         'total_quizzes': total_quizzes,
@@ -982,8 +1086,13 @@ def admin_stats(request):
         'attempts_growth': attempts_growth,
         'certifications_growth': certifications_growth,
         'quiz_performance': quiz_performance,
+        'daily_activity': daily_activity,
+        'feedback_summary': feedback_summary,
+        'top_countries': top_countries,
+        'badges_summary': badges_summary,
+        'active_polls_count': active_polls_count,
     }
-    
+
     serializer = StatsSerializer(data)
     return Response(serializer.data)
 
@@ -1419,6 +1528,9 @@ def admin_quiz_results(request, quiz_id):
             'certified': attempt.user_id in certified_user_ids,
         })
 
+    feedbacks_qs = QuizFeedback.objects.filter(quiz=quiz).select_related('user').order_by('-updated_at')
+    feedback_agg = feedbacks_qs.aggregate(avg=Avg('rating'), total=Count('id'))
+
     return Response({
         'quiz': {
             'id': str(quiz.id),
@@ -1430,8 +1542,11 @@ def admin_quiz_results(request, quiz_id):
             'passed_attempts': passed_attempts,
             'pass_rate': pass_rate,
             'certifications_count': len(certified_user_ids),
+            'average_rating': round(float(feedback_agg['avg']), 2) if feedback_agg['avg'] is not None else None,
+            'reviews_count': feedback_agg['total'] or 0,
         },
         'attempts': attempts_data,
+        'feedbacks': QuizFeedbackSerializer(feedbacks_qs, many=True).data,
     })
 
 
@@ -1456,3 +1571,485 @@ class AdminSettingsView(APIView):
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# --- Community: Points, Badges, Leaderboards, Quiz Feedback & Theme Voting ---
+def _serialize_leaderboard_user(user_obj, rank: int, request):
+    unlocked_list = [
+        {
+            'id': str(ub.badge.id),
+            'name': ub.badge.name,
+            'icon': ub.badge.icon,
+            'color': ub.badge.color,
+        }
+        for ub in user_obj.user_badges.select_related('badge').order_by('-unlocked_at')[:6]
+    ]
+    return {
+        'rank': rank,
+        'id': str(user_obj.id),
+        'name': f"{user_obj.first_name} {user_obj.last_name}".strip() or user_obj.email,
+        'country': user_obj.country or 'Non renseigné',
+        'country_code': user_obj.country_code or '',
+        'profile_image_url': _build_media_url(user_obj.profile_image, request),
+        'points': int(user_obj.points or 0),
+        'certifications_count': getattr(user_obj, 'cert_count', user_obj.certifications.count()),
+        'badges_count': getattr(user_obj, 'badge_count', user_obj.user_badges.count()),
+        'badges': unlocked_list,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsStudentOrAdmin])
+def leaderboard_view(request):
+    ensure_default_badges()
+    selected_country = (request.query_params.get('country') or '').strip()
+
+    students_qs = (
+        User.objects.filter(role='student', is_active=True)
+        .annotate(
+            cert_count=Count('certifications', distinct=True),
+            badge_count=Count('user_badges', distinct=True),
+        )
+        .prefetch_related('user_badges__badge')
+        .order_by('-points', '-cert_count', 'created_at')
+    )
+
+    all_students = list(students_qs)
+    global_top = [
+        _serialize_leaderboard_user(u, idx, request)
+        for idx, u in enumerate(all_students[:50], 1)
+    ]
+
+    # Country breakdown stats for chart & selector
+    country_map = {}
+    for u in all_students:
+        country_name = (u.country or '').strip()
+        if not country_name:
+            continue
+        entry = country_map.setdefault(
+            country_name,
+            {
+                'country': country_name,
+                'country_code': u.country_code or '',
+                'members_count': 0,
+                'total_points': 0,
+                'certifications_count': 0,
+            },
+        )
+        entry['members_count'] += 1
+        entry['total_points'] += int(u.points or 0)
+        entry['certifications_count'] += getattr(u, 'cert_count', 0)
+
+    countries_summary = sorted(
+        [
+            {
+                **item,
+                'average_points': round(item['total_points'] / item['members_count'], 1)
+                if item['members_count']
+                else 0.0,
+            }
+            for item in country_map.values()
+        ],
+        key=lambda x: (-x['total_points'], -x['members_count'], x['country']),
+    )
+
+    effective_country = selected_country or (request.user.country or '').strip()
+    if not effective_country and countries_summary:
+        effective_country = countries_summary[0]['country']
+
+    country_students = [
+        u for u in all_students
+        if effective_country and (u.country or '').strip().lower() == effective_country.lower()
+    ]
+    country_top = [
+        _serialize_leaderboard_user(u, idx, request)
+        for idx, u in enumerate(country_students[:50], 1)
+    ]
+
+    # User's own position & badges progress
+    global_rank = next(
+        (idx for idx, u in enumerate(all_students, 1) if str(u.id) == str(request.user.id)),
+        None,
+    )
+    user_country = (request.user.country or '').strip()
+    country_rank = None
+    if user_country:
+        same_country = [
+            u for u in all_students
+            if (u.country or '').strip().lower() == user_country.lower()
+        ]
+        country_rank = next(
+            (idx for idx, u in enumerate(same_country, 1) if str(u.id) == str(request.user.id)),
+            None,
+        )
+
+    evaluate_and_unlock_badges(request.user)
+    metrics = compute_user_metrics(request.user)
+    unlocked_map = {
+        str(ub.badge_id): ub.unlocked_at.isoformat()
+        for ub in UserBadge.objects.filter(user=request.user)
+    }
+
+    badges_progress = []
+    for b in Badge.objects.filter(is_active=True).order_by('threshold_value', 'created_at'):
+        current_val = metrics.get(b.criteria_type, 0)
+        unlocked_at = unlocked_map.get(str(b.id))
+        progress_pct = 100 if unlocked_at else min(100, int((current_val / max(1, b.threshold_value)) * 100))
+        badges_progress.append({
+            'id': str(b.id),
+            'name': b.name,
+            'description': b.description,
+            'icon': b.icon,
+            'color': b.color,
+            'criteria_type': b.criteria_type,
+            'threshold_value': b.threshold_value,
+            'points_reward': b.points_reward,
+            'unlocked': unlocked_at is not None,
+            'unlocked_at': unlocked_at,
+            'current_value': current_val,
+            'progress_percentage': progress_pct,
+        })
+
+    recent_transactions = [
+        {
+            'id': str(t.id),
+            'points': t.points,
+            'reason': t.reason,
+            'category': t.category,
+            'created_at': t.created_at.isoformat(),
+        }
+        for t in PointTransaction.objects.filter(user=request.user).order_by('-created_at')[:15]
+    ]
+
+    return Response({
+        'global_leaderboard': global_top,
+        'country_leaderboard': country_top,
+        'selected_country': effective_country,
+        'countries': countries_summary,
+        'badges': badges_progress,
+        'me': {
+            'id': str(request.user.id),
+            'name': f"{request.user.first_name} {request.user.last_name}".strip() or request.user.email,
+            'country': user_country,
+            'points': int(request.user.points or 0),
+            'global_rank': global_rank,
+            'country_rank': country_rank,
+            'total_students': len(all_students),
+            'unlocked_badges_count': len(unlocked_map),
+            'total_badges_count': len(badges_progress),
+            'metrics': metrics,
+            'recent_transactions': recent_transactions,
+        },
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsStudentOrAdmin])
+def student_badges_view(request):
+    ensure_default_badges()
+    evaluate_and_unlock_badges(request.user)
+    metrics = compute_user_metrics(request.user)
+    unlocked_map = {
+        str(ub.badge_id): ub.unlocked_at.isoformat()
+        for ub in UserBadge.objects.filter(user=request.user)
+    }
+    badges = []
+    for b in Badge.objects.filter(is_active=True).order_by('threshold_value', 'created_at'):
+        current_val = metrics.get(b.criteria_type, 0)
+        unlocked_at = unlocked_map.get(str(b.id))
+        progress_pct = 100 if unlocked_at else min(100, int((current_val / max(1, b.threshold_value)) * 100))
+        badges.append({
+            'id': str(b.id),
+            'name': b.name,
+            'description': b.description,
+            'icon': b.icon,
+            'color': b.color,
+            'criteria_type': b.criteria_type,
+            'threshold_value': b.threshold_value,
+            'points_reward': b.points_reward,
+            'unlocked': unlocked_at is not None,
+            'unlocked_at': unlocked_at,
+            'current_value': current_val,
+            'progress_percentage': progress_pct,
+        })
+    return Response({
+        'points': int(request.user.points or 0),
+        'badges': badges,
+    })
+
+
+class QuizFeedbackView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request, id):
+        try:
+            quiz = Quiz.objects.get(id=id)
+        except Quiz.DoesNotExist:
+            return Response({'error': 'Quiz non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+        feedback_qs = QuizFeedback.objects.filter(quiz=quiz)
+        agg = feedback_qs.aggregate(avg=Avg('rating'), total=Count('id'))
+        my_feedback = feedback_qs.filter(user=request.user).first()
+        return Response({
+            'quiz_id': str(quiz.id),
+            'average_rating': round(float(agg['avg']), 2) if agg['avg'] is not None else 0.0,
+            'total_reviews': agg['total'] or 0,
+            'my_feedback': QuizFeedbackSerializer(my_feedback).data if my_feedback else None,
+        })
+
+    def post(self, request, id):
+        try:
+            quiz = Quiz.objects.get(id=id)
+        except Quiz.DoesNotExist:
+            return Response({'error': 'Quiz non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+        raw_rating = request.data.get('rating')
+        try:
+            rating = int(raw_rating)
+        except (TypeError, ValueError):
+            return Response({'error': 'Veuillez sélectionner une note entre 1 et 5 étoiles.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if rating < 1 or rating > 5:
+            return Response({'error': 'La note doit être comprise entre 1 et 5.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        comment = str(request.data.get('comment') or '').strip()
+        latest_attempt = Attempt.objects.filter(user=request.user, quiz=quiz).order_by('-attempt_date').first()
+
+        feedback_obj, created = QuizFeedback.objects.update_or_create(
+            user=request.user,
+            quiz=quiz,
+            defaults={
+                'attempt': latest_attempt,
+                'rating': rating,
+                'comment': comment,
+            },
+        )
+
+        points_earned = 0
+        if created:
+            points_earned = award_points(
+                request.user,
+                15,
+                f"Avis partagé sur le quiz : {quiz.title}",
+                'feedback',
+                str(quiz.id),
+            )
+        unlocked_badges = evaluate_and_unlock_badges(request.user)
+        points_earned += sum(b.points_reward for b in unlocked_badges)
+
+        agg = QuizFeedback.objects.filter(quiz=quiz).aggregate(avg=Avg('rating'), total=Count('id'))
+        request.user.refresh_from_db(fields=['points'])
+        return Response({
+            'feedback': QuizFeedbackSerializer(feedback_obj).data,
+            'average_rating': round(float(agg['avg']), 2) if agg['avg'] is not None else 0.0,
+            'total_reviews': agg['total'] or 0,
+            'points_earned': points_earned,
+            'total_points': int(request.user.points or 0),
+            'newly_unlocked_badges': [
+                {
+                    'id': str(b.id),
+                    'name': b.name,
+                    'description': b.description,
+                    'icon': b.icon,
+                    'color': b.color,
+                    'points_reward': b.points_reward,
+                }
+                for b in unlocked_badges
+            ],
+        }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsStudentOrAdmin])
+def theme_polls_view(request):
+    polls = ThemePoll.objects.filter(is_active=True).prefetch_related('options', 'votes').order_by('-created_at')
+    valid_polls = [p for p in polls if p.options.count() >= 2]
+    serializer = ThemePollSerializer(valid_polls, many=True, context={'request': request})
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([IsStudent])
+def theme_poll_vote(request, poll_id):
+    try:
+        poll = ThemePoll.objects.prefetch_related('options').get(id=poll_id)
+    except ThemePoll.DoesNotExist:
+        return Response({'error': 'Sondage introuvable'}, status=status.HTTP_404_NOT_FOUND)
+
+    if not poll.is_active:
+        return Response({'error': 'Ce vote n\'est plus actif.'}, status=status.HTTP_400_BAD_REQUEST)
+    if poll.is_expired:
+        return Response({'error': 'La date limite de ce vote est dépassée.'}, status=status.HTTP_400_BAD_REQUEST)
+    if poll.options.count() < 2:
+        return Response({'error': 'Ce vote doit proposer au moins 2 thèmes.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    option_id = request.data.get('option_id')
+    if not option_id:
+        return Response({'error': 'Veuillez sélectionner un thème.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        option = ThemeOption.objects.get(id=option_id, poll=poll)
+    except ThemeOption.DoesNotExist:
+        return Response({'error': 'Thème invalide pour ce vote.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    _, created = ThemeVote.objects.update_or_create(
+        poll=poll,
+        user=request.user,
+        defaults={'option': option},
+    )
+
+    points_earned = 0
+    if created:
+        points_earned = award_points(
+            request.user,
+            10,
+            f"Vote de thème : {poll.title}",
+            'theme_vote',
+            str(poll.id),
+        )
+    unlocked_badges = evaluate_and_unlock_badges(request.user)
+    points_earned += sum(b.points_reward for b in unlocked_badges)
+
+    request.user.refresh_from_db(fields=['points'])
+    poll.refresh_from_db()
+    return Response({
+        'poll': ThemePollSerializer(poll, context={'request': request}).data,
+        'points_earned': points_earned,
+        'total_points': int(request.user.points or 0),
+        'newly_unlocked_badges': [
+            {
+                'id': str(b.id),
+                'name': b.name,
+                'description': b.description,
+                'icon': b.icon,
+                'color': b.color,
+                'points_reward': b.points_reward,
+            }
+            for b in unlocked_badges
+        ],
+    })
+
+
+# --- Admin Badges CRUD ---
+class AdminBadgeListCreateView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        ensure_default_badges()
+        badges = Badge.objects.annotate(unlocked_total=Count('unlocked_by', distinct=True)).order_by('threshold_value', '-created_at')
+        return Response(BadgeSerializer(badges, many=True).data)
+
+    def post(self, request):
+        ensure_default_badges()
+        serializer = BadgeSerializer(data=request.data)
+        if serializer.is_valid():
+            badge = serializer.save()
+            return Response(BadgeSerializer(badge).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AdminBadgeDetailView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, badge_id):
+        try:
+            badge = Badge.objects.get(id=badge_id)
+        except Badge.DoesNotExist:
+            return Response({'error': 'Badge introuvable'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = BadgeSerializer(badge, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, badge_id):
+        try:
+            badge = Badge.objects.get(id=badge_id)
+        except Badge.DoesNotExist:
+            return Response({'error': 'Badge introuvable'}, status=status.HTTP_404_NOT_FOUND)
+        badge.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Admin Theme Polls CRUD ---
+class AdminThemePollListCreateView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        polls = ThemePoll.objects.prefetch_related('options', 'votes').order_by('-created_at')
+        return Response(ThemePollSerializer(polls, many=True, context={'request': request}).data)
+
+    def post(self, request):
+        serializer = ThemePollCreateUpdateSerializer(data=request.data, context={'request': request})
+        if serializer.is_valid():
+            poll = serializer.save()
+            return Response(ThemePollSerializer(poll, context={'request': request}).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AdminThemePollDetailView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, poll_id):
+        try:
+            poll = ThemePoll.objects.get(id=poll_id)
+        except ThemePoll.DoesNotExist:
+            return Response({'error': 'Sondage introuvable'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ThemePollCreateUpdateSerializer(poll, data=request.data, partial=True, context={'request': request})
+        if serializer.is_valid():
+            poll = serializer.save()
+            return Response(ThemePollSerializer(poll, context={'request': request}).data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, poll_id):
+        try:
+            poll = ThemePoll.objects.get(id=poll_id)
+        except ThemePoll.DoesNotExist:
+            return Response({'error': 'Sondage introuvable'}, status=status.HTTP_404_NOT_FOUND)
+        poll.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([IsAdmin])
+def admin_feedback_list(request):
+    quiz_id = (request.query_params.get('quiz_id') or '').strip()
+    feedback_qs = QuizFeedback.objects.select_related('user', 'quiz').order_by('-updated_at')
+    if quiz_id:
+        feedback_qs = feedback_qs.filter(quiz_id=quiz_id)
+
+    agg = QuizFeedback.objects.aggregate(avg=Avg('rating'), total=Count('id'))
+    distribution = {
+        str(star): QuizFeedback.objects.filter(rating=star).count()
+        for star in range(5, 0, -1)
+    }
+
+    per_quiz_qs = (
+        Quiz.objects.annotate(
+            avg_rating=Avg('feedbacks__rating'),
+            reviews_count=Count('feedbacks', distinct=True),
+        )
+        .filter(reviews_count__gt=0)
+        .order_by('-avg_rating', '-reviews_count')
+    )
+    per_quiz = [
+        {
+            'quiz_id': str(q.id),
+            'quiz_title': q.title,
+            'average_rating': round(float(q.avg_rating), 2) if q.avg_rating is not None else 0.0,
+            'reviews_count': q.reviews_count,
+        }
+        for q in per_quiz_qs
+    ]
+
+    return Response({
+        'summary': {
+            'average_rating': round(float(agg['avg']), 2) if agg['avg'] is not None else 0.0,
+            'total_reviews': agg['total'] or 0,
+            'distribution': distribution,
+        },
+        'per_quiz': per_quiz,
+        'results': QuizFeedbackSerializer(feedback_qs[:100], many=True).data,
+    })

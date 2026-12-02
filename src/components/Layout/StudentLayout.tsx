@@ -1,23 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
-import { LayoutDashboard, Award, User, LogOut, Code2, Menu, X } from 'lucide-react';
+import { authService } from '../../api/services';
+import { UserAvatar } from '../UserAvatar';
+import { LayoutDashboard, Award, User, LogOut, Code2, Menu, X, Trophy, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AnimatePresence, motion } from 'motion/react';
 
 const PAGE_LABELS: Array<{ match: string; title: string }> = [
+  { match: '/app/community', title: 'Communauté & Classement' },
   { match: '/app/certifications', title: 'Certifications' },
   { match: '/app/profile', title: 'Profil' },
   { match: '/app/quiz', title: 'Évaluation' },
+  { match: '/app/attempts', title: 'Correction détaillée' },
   { match: '/app/dashboard', title: 'Tableau de bord' },
   { match: '/app/quizzes', title: 'Évaluations' },
 ];
 
 export const StudentLayout: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .getCurrentUser()
+      .then((freshUser) => {
+        if (active && freshUser) {
+          updateUser(freshUser);
+        }
+      })
+      .catch(() => {
+        // Keep cached session state if background refresh fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [updateUser]);
 
   const handleLogout = () => {
     logout();
@@ -26,11 +47,13 @@ export const StudentLayout: React.FC = () => {
 
   const navItems = [
     { name: 'Tableau de bord', path: '/app/dashboard', icon: LayoutDashboard },
+    { name: 'Communauté & Votes', path: '/app/community', icon: Trophy },
     { name: 'Certifications', path: '/app/certifications', icon: Award },
     { name: 'Profil', path: '/app/profile', icon: User },
   ];
 
   const firstName = user?.first_name?.trim().split(' ')[0] || 'Étudiant';
+  const fullName = user ? `${user.first_name || ''} ${user.last_name || ''}`.trim() || firstName : firstName;
   const initials = `${user?.first_name?.[0] || ''}${user?.last_name?.[0] || ''}`.toUpperCase() || 'IT';
   const currentSection = PAGE_LABELS.find((item) => location.pathname.startsWith(item.match))?.title || 'Portail étudiant';
 
@@ -101,7 +124,17 @@ export const StudentLayout: React.FC = () => {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#1e293b]">
+        <div className="p-3 border-t border-[#1e293b] space-y-2">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#0f172a] border border-[#1e293b] flex items-center justify-between text-xs">
+            <span className="text-[#94a3b8] flex items-center gap-1.5">
+              <Sparkles size={13} className="text-[#60a5fa]" />
+              <span>Mes points</span>
+            </span>
+            <span className="font-mono font-bold text-[#60a5fa] tabular-nums">
+              {user?.points ?? 0} pts
+            </span>
+          </div>
+
           <button
             type="button"
             onClick={handleLogout}
@@ -132,33 +165,39 @@ export const StudentLayout: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/app/profile')}
-            aria-label={`Ouvrir le profil de ${firstName}`}
-            className="flex items-center gap-3 py-1.5 px-2 -mr-2 rounded-xl hover:bg-[#1e293b]/70 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
-          >
-            <div className="text-right hidden sm:block">
-              <p className="text-xs font-semibold text-[#f8fafc] leading-tight">
-                {user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : firstName}
-              </p>
-              <p className="text-[11px] text-[#94a3b8] leading-tight truncate max-w-[180px]">
-                {user?.email || 'Compte étudiant'}
-              </p>
-            </div>
-            {user?.profile_image_url ? (
-              <img
-                src={user.profile_image_url}
-                alt={`${firstName}`}
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-xl object-cover border border-[#334155]"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-xl bg-[#2563eb] flex items-center justify-center font-bold text-white text-xs shrink-0">
-                {initials}
+          <div className="flex items-center gap-3 shrink-0">
+            <NavLink
+              to="/app/community"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2563eb]/15 border border-[#2563eb]/30 text-xs font-bold text-[#93c5fd] hover:bg-[#2563eb]/25 transition-colors tabular-nums"
+            >
+              <Trophy size={13} className="text-[#60a5fa]" />
+              <span>{user?.points ?? 0} pts</span>
+            </NavLink>
+
+            <button
+              type="button"
+              onClick={() => navigate('/app/profile')}
+              aria-label={`Ouvrir le profil de ${firstName}`}
+              className="flex items-center gap-3 py-1.5 px-2 -mr-2 rounded-xl hover:bg-[#1e293b]/70 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+            >
+              <div className="text-right hidden sm:block">
+                <p className="text-xs font-semibold text-[#f8fafc] leading-tight">
+                  {fullName}
+                </p>
+                <p className="text-[11px] text-[#94a3b8] leading-tight truncate max-w-[180px]">
+                  {user?.email || 'Compte étudiant'}
+                </p>
               </div>
-            )}
-          </button>
+              <UserAvatar
+                profileImageUrl={user?.profile_image_url}
+                profileImage={user?.profile_image}
+                name={fullName}
+                initials={initials}
+                className="w-9 h-9 rounded-xl object-cover border border-[#334155] shrink-0"
+                fallbackClassName="w-9 h-9 rounded-xl bg-[#2563eb] flex items-center justify-center font-bold text-white text-xs shrink-0"
+              />
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 md:p-8">

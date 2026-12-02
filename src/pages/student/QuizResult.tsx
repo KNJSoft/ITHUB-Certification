@@ -9,11 +9,17 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowLeft,
+  Star,
+  Sparkles,
+  Trophy,
+  MessageSquare,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { studentService } from '../../api/services';
-import { AttemptSubmissionResult, QuestionReviewItem, QuizDetail } from '../../api/types';
+import { AttemptSubmissionResult, QuestionReviewItem, QuizDetail, UnlockedBadgeSummary } from '../../api/types';
 import { buildQuestionReview } from '../../utils/quizSession';
+import { useAuthStore } from '../../store/authStore';
+import { BadgeIcon } from '../../components/BadgeIcon';
 
 type ReviewFilter = 'all' | 'incorrect';
 
@@ -30,10 +36,26 @@ export const QuizResult: React.FC = () => {
   const { id, attemptId } = useParams<{ id?: string; attemptId?: string }>();
   const navigate = useNavigate();
 
+  const { updateUser } = useAuthStore();
   const [fetchedResult, setFetchedResult] = useState<AttemptSubmissionResult | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(attemptId && !state?.result));
   const [error, setError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
+
+  const [rating, setRating] = useState<number>(0);
+  const [hoverRating, setHoverRating] = useState<number>(0);
+  const [comment, setComment] = useState<string>('');
+  const [submittingFeedback, setSubmittingFeedback] = useState<boolean>(false);
+  const [feedbackError, setFeedbackError] = useState<string>('');
+  const [feedbackSavedMsg, setFeedbackSavedMsg] = useState<string>('');
+  const [quizAvgRating, setQuizAvgRating] = useState<{ avg: number; total: number } | null>(null);
+  const [extraUnlockedBadges, setExtraUnlockedBadges] = useState<UnlockedBadgeSummary[]>([]);
+
+  useEffect(() => {
+    if (typeof state?.result?.total_points === 'number') {
+      updateUser({ points: state.result.total_points });
+    }
+  }, [state?.result?.total_points, updateUser]);
 
   useEffect(() => {
     if (state?.result || !attemptId) {
@@ -82,6 +104,29 @@ export const QuizResult: React.FC = () => {
     [reviewFilter, reviewItems],
   );
 
+  const quizId = id || state?.quizId || result?.attempt?.quiz || '';
+
+  useEffect(() => {
+    if (!quizId) return;
+    let active = true;
+    studentService
+      .getQuizFeedback(quizId)
+      .then((res) => {
+        if (!active || !res) return;
+        setQuizAvgRating({ avg: res.average_rating || 0, total: res.total_reviews || 0 });
+        if (res.my_feedback) {
+          setRating(res.my_feedback.rating || 0);
+          setComment(res.my_feedback.comment || '');
+        }
+      })
+      .catch(() => {
+        // Feedback section remains usable even if prefill fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [quizId]);
+
   if (loading) {
     return (
       <div className="max-w-3xl mx-auto py-8 space-y-6" aria-busy="true">
@@ -110,10 +155,45 @@ export const QuizResult: React.FC = () => {
 
   const { attempt, correct_answers, remaining_attempts } = result;
   const { score, passed, quiz_title } = attempt;
-  const quizId = id || state?.quizId || attempt.quiz;
   const totalQuestions = reviewItems.length || (correct_answers ? Object.keys(correct_answers).length : 0);
   const correctCount = reviewItems.filter((item) => item.is_correct).length;
   const precision = Math.round(score);
+
+  const handleFeedbackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quizId) return;
+    setFeedbackError('');
+    setFeedbackSavedMsg('');
+    if (rating < 1 || rating > 5) {
+      setFeedbackError('Veuillez attribuer une note entre 1 et 5 étoiles.');
+      return;
+    }
+    setSubmittingFeedback(true);
+    try {
+      const res = await studentService.submitQuizFeedback(quizId, { rating, comment });
+      setQuizAvgRating({ avg: res.average_rating || rating, total: res.total_reviews || 1 });
+      if (typeof res.total_points === 'number') {
+        updateUser({ points: res.total_points });
+      }
+      if (Array.isArray(res.newly_unlocked_badges) && res.newly_unlocked_badges.length > 0) {
+        setExtraUnlockedBadges((prev) => [...prev, ...res.newly_unlocked_badges]);
+      }
+      setFeedbackSavedMsg(
+        res.points_earned > 0
+          ? `Merci pour votre avis ! Vous avez gagné +${res.points_earned} pts.`
+          : 'Votre note et votre commentaire ont été mis à jour.',
+      );
+    } catch (err: any) {
+      setFeedbackError(err.message || "Erreur lors de l'envoi de votre avis.");
+    } finally {
+      setSubmittingFeedback(false);
+    }
+  };
+
+  const allUnlockedBadges = [
+    ...(result.newly_unlocked_badges || []),
+    ...extraUnlockedBadges,
+  ];
 
   return (
     <div className="max-w-3xl mx-auto py-4 sm:py-8 space-y-8">
@@ -237,6 +317,181 @@ export const QuizResult: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Points & Newly Unlocked Badges Celebration */}
+      {(Boolean(result.points_earned) || allUnlockedBadges.length > 0) && (
+        <section
+          aria-label="Récompenses obtenues"
+          className="bg-gradient-to-br from-[#2563eb]/20 via-[#1e293b]/90 to-[#0f172a] border border-[#2563eb]/40 rounded-2xl p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#2563eb] flex items-center justify-center text-white shrink-0">
+                <Sparkles size={18} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#f8fafc]">Progression & Récompenses</h2>
+                <p className="text-xs text-[#94a3b8]">
+                  Votre activité vous rapproche du sommet du classement IT HUB.
+                </p>
+              </div>
+            </div>
+            {typeof result.points_earned === 'number' && result.points_earned > 0 && (
+              <span className="px-3.5 py-1.5 rounded-xl bg-[#2563eb] text-white text-sm font-mono font-bold tabular-nums">
+                +{result.points_earned} pts
+              </span>
+            )}
+          </div>
+
+          {Array.isArray(result.rewards_breakdown) && result.rewards_breakdown.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {result.rewards_breakdown.map((item, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1222]/80 border border-[#334155] text-xs text-[#e2e8f0]"
+                >
+                  <span className="text-[#60a5fa] font-mono font-bold">+{item.points}</span>
+                  <span>{item.label}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {allUnlockedBadges.length > 0 && (
+            <div className="pt-3 border-t border-[#334155]/70 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#93c5fd] flex items-center gap-1.5">
+                <Trophy size={13} />
+                <span>Nouveau{allUnlockedBadges.length > 1 ? 'x badges débloqués' : ' badge débloqué'}</span>
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {allUnlockedBadges.map((badge) => (
+                  <div
+                    key={badge.id}
+                    className="flex items-center gap-3 p-3.5 rounded-xl bg-[#0b1222] border border-[#2563eb]/40"
+                  >
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: `${badge.color}25`, color: badge.color }}
+                    >
+                      <BadgeIcon icon={badge.icon} size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">{badge.name}</p>
+                      <p className="text-xs text-[#94a3b8] line-clamp-1">{badge.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Link
+              to="/app/community"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd]"
+            >
+              <span>Voir mon rang et mes badges</span>
+              <ArrowRight size={13} />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Rating & Comment Form */}
+      <section
+        aria-labelledby="quiz-feedback-heading"
+        className="bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="quiz-feedback-heading" className="text-base sm:text-lg font-bold text-[#f8fafc] flex items-center gap-2">
+              <MessageSquare size={18} className="text-[#2563eb]" />
+              <span>Noter ce quiz & laisser un commentaire</span>
+            </h2>
+            <p className="text-xs text-[#94a3b8] mt-1">
+              Votre retour aide les formateurs IT HUB à améliorer la qualité des sessions et des évaluations.
+            </p>
+          </div>
+          {quizAvgRating && quizAvgRating.total > 0 && (
+            <div className="px-3 py-1.5 rounded-xl bg-[#0b1222] border border-[#334155] text-xs font-semibold text-[#f8fafc] flex items-center gap-1.5">
+              <Star size={13} className="text-amber-400 fill-amber-400" />
+              <span className="font-mono tabular-nums">{quizAvgRating.avg.toFixed(1)}/5</span>
+              <span className="text-[#64748b]">({quizAvgRating.total} avis)</span>
+            </div>
+          )}
+        </div>
+
+        {feedbackError && (
+          <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-2.5 rounded-xl text-xs font-medium">
+            {feedbackError}
+          </div>
+        )}
+        {feedbackSavedMsg && (
+          <div role="status" className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-4 py-2.5 rounded-xl text-xs font-medium">
+            {feedbackSavedMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-[#94a3b8] block">Votre note</span>
+            <div className="flex items-center gap-2" role="group" aria-label="Note sur 5 étoiles">
+              {[1, 2, 3, 4, 5].map((star) => {
+                const active = (hoverRating || rating) >= star;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    aria-label={`${star} étoile${star > 1 ? 's' : ''}`}
+                    aria-pressed={rating === star}
+                    onMouseEnter={() => setHoverRating(star)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    onClick={() => setRating(star)}
+                    className="p-2 rounded-xl bg-[#0b1222] border border-[#334155] hover:border-[#2563eb] transition-colors"
+                  >
+                    <Star
+                      size={20}
+                      className={cn(
+                        'transition-colors',
+                        active ? 'text-amber-400 fill-amber-400' : 'text-[#475569]',
+                      )}
+                    />
+                  </button>
+                );
+              })}
+              {rating > 0 && (
+                <span className="text-xs font-mono font-semibold text-[#e2e8f0] ml-2">
+                  {rating}/5
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="quiz-feedback-comment" className="text-xs font-medium text-[#94a3b8] block">
+              Commentaire (optionnel)
+            </label>
+            <textarea
+              id="quiz-feedback-comment"
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Partagez ce que vous avez apprécié ou ce qui peut être approfondi..."
+              className="w-full px-3.5 py-2.5 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb] resize-none"
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={submittingFeedback}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors disabled:opacity-50"
+            >
+              <span>{submittingFeedback ? 'Envoi...' : 'Enregistrer mon avis'}</span>
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* Detailed Question-by-Question Review */}
       {reviewItems.length > 0 && (

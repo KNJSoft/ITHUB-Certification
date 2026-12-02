@@ -13,6 +13,7 @@ import { QuizPage } from './pages/student/QuizPage';
 import { QuizResult } from './pages/student/QuizResult';
 import { Certifications } from './pages/student/Certifications';
 import { Profile } from './pages/student/Profile';
+import { Community } from './pages/student/Community';
 import { NotFound } from './pages/student/NotFound';
 
 // Admin Portal
@@ -22,6 +23,8 @@ import { AdminActivity } from './pages/admin/AdminActivity';
 import { AdminSecurity } from './pages/admin/AdminSecurity';
 import { AdminQuizzes } from './pages/admin/AdminQuizzes';
 import { AdminUsers } from './pages/admin/AdminUsers';
+import { AdminBadges } from './pages/admin/AdminBadges';
+import { AdminCommunity } from './pages/admin/AdminCommunity';
 import { AdminProfile } from './pages/admin/AdminProfile';
 import { AdminSettings } from './pages/admin/Settings';
 import { AdminNotFound } from './pages/admin/AdminNotFound';
@@ -65,6 +68,7 @@ export default function App() {
           <Route path="quiz/:id/result" element={<QuizResult />} />
           <Route path="attempts/:attemptId" element={<QuizResult />} />
           <Route path="certifications" element={<Certifications />} />
+          <Route path="community" element={<Community />} />
           <Route path="profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -84,6 +88,8 @@ export default function App() {
           <Route path="security" element={<AdminSecurity />} />
           <Route path="quizzes" element={<AdminQuizzes />} />
           <Route path="users" element={<AdminUsers />} />
+          <Route path="badges" element={<AdminBadges />} />
+          <Route path="community" element={<AdminCommunity />} />
           <Route path="profile" element={<AdminProfile />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="*" element={<AdminNotFound />} />

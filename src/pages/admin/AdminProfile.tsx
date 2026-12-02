@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { User, Mail, Shield, Camera, Award, Phone, Globe, Edit, Save, X, Lock } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../api/services';
+import { UserAvatar } from '../../components/UserAvatar';
 
 export const AdminProfile: React.FC = () => {
   const { user, updateUser } = useAuthStore();
@@ -65,6 +66,7 @@ export const AdminProfile: React.FC = () => {
     try {
       const updatedUser = await authService.uploadProfileImage(file);
       updateUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
       setSuccess('Photo de profil mise à jour avec succès.');
     } catch (err: any) {
       setError(err.message || "Erreur lors de l'envoi de la photo");
@@ -135,17 +137,14 @@ export const AdminProfile: React.FC = () => {
         <div className="lg:col-span-1 space-y-6">
           <div className="bg-[#0a0f1d] border border-[#7c3aed20] p-6 sm:p-8 rounded-2xl flex flex-col items-center text-center shadow-2xl">
             <div className="relative group mb-5">
-              {user?.profile_image_url ? (
-                <img
-                  src={user.profile_image_url}
-                  alt="Avatar administrateur"
-                  className="w-28 h-28 rounded-2xl object-cover shadow-xl shadow-[#7c3aed]/20 border border-[#7c3aed30]"
-                />
-              ) : (
-                <div className="w-28 h-28 rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] flex items-center justify-center font-black text-white text-4xl shadow-xl shadow-[#7c3aed]/20">
-                  {initials}
-                </div>
-              )}
+              <UserAvatar
+                profileImageUrl={user?.profile_image_url}
+                profileImage={user?.profile_image}
+                name="Avatar administrateur"
+                initials={initials}
+                className="w-28 h-28 rounded-2xl object-cover shadow-xl shadow-[#7c3aed]/20 border border-[#7c3aed30]"
+                fallbackClassName="w-28 h-28 rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] flex items-center justify-center font-black text-white text-4xl shadow-xl shadow-[#7c3aed]/20"
+              />
               <input
                 ref={fileInputRef}
                 type="file"

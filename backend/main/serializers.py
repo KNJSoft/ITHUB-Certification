@@ -2,7 +2,33 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
-from .models import User, Quiz, Question, Option, Attempt, Certification, PlatformSettings
+from .models import (
+    User,
+    Quiz,
+    Question,
+    Option,
+    Attempt,
+    Certification,
+    PlatformSettings,
+    Badge,
+    UserBadge,
+    QuizFeedback,
+    ThemePoll,
+    ThemeOption,
+)
+
+
+def _build_media_url(file_field, request):
+    if not file_field:
+        return None
+    raw_url = file_field.url
+    if request:
+        abs_url = request.build_absolute_uri(raw_url)
+        host = (request.get_host() or '').split(':')[0].lower()
+        if abs_url.startswith('http://') and host not in ('localhost', '127.0.0.1'):
+            abs_url = 'https://' + abs_url[len('http://'):]
+        return abs_url
+    return raw_url
 
 
 # --- User Serializers ---
@@ -51,19 +77,32 @@ class UserLoginSerializer(serializers.Serializer):
 
 class UserProfileSerializer(serializers.ModelSerializer):
     profile_image_url = serializers.SerializerMethodField()
-    
+    badges_count = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'profile_image', 'profile_image_url', 'phone_number', 'country', 'country_code', 'role', 'created_at')
-        read_only_fields = ('id', 'email', 'role', 'created_at')
-    
+        fields = (
+            'id',
+            'email',
+            'first_name',
+            'last_name',
+            'profile_image',
+            'profile_image_url',
+            'phone_number',
+            'country',
+            'country_code',
+            'role',
+            'points',
+            'badges_count',
+            'created_at',
+        )
+        read_only_fields = ('id', 'email', 'role', 'points', 'badges_count', 'created_at')
+
     def get_profile_image_url(self, obj):
-        if obj.profile_image:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.profile_image.url)
-            return obj.profile_image.url
-        return None
+        return _build_media_url(obj.profile_image, self.context.get('request'))
+
+    def get_badges_count(self, obj):
+        return obj.user_badges.count()
 
     def validate_profile_image(self, image):
         if not image:
@@ -254,22 +293,38 @@ class CertificationSerializer(serializers.ModelSerializer):
 # --- Admin Serializers ---
 class UserListSerializer(serializers.ModelSerializer):
     certifications_count = serializers.SerializerMethodField()
+    badges_count = serializers.SerializerMethodField()
     profile_image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'profile_image', 'profile_image_url', 'phone_number', 'country', 'country_code', 'role', 'created_at', 'certifications_count', 'is_verified', 'is_active')
+        fields = (
+            'id',
+            'email',
+            'first_name',
+            'last_name',
+            'profile_image',
+            'profile_image_url',
+            'phone_number',
+            'country',
+            'country_code',
+            'role',
+            'points',
+            'badges_count',
+            'created_at',
+            'certifications_count',
+            'is_verified',
+            'is_active',
+        )
 
     def get_certifications_count(self, obj):
         return obj.certifications.count()
-    
+
+    def get_badges_count(self, obj):
+        return obj.user_badges.count()
+
     def get_profile_image_url(self, obj):
-        if obj.profile_image:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.profile_image.url)
-            return obj.profile_image.url
-        return None
+        return _build_media_url(obj.profile_image, self.context.get('request'))
 
 
 class QuizAdminSerializer(serializers.ModelSerializer):
@@ -386,3 +441,201 @@ class StatsSerializer(serializers.Serializer):
     attempts_growth = serializers.FloatField()
     certifications_growth = serializers.FloatField()
     quiz_performance = serializers.ListField(required=False)
+    daily_activity = serializers.ListField(required=False)
+    feedback_summary = serializers.DictField(required=False)
+    top_countries = serializers.ListField(required=False)
+    badges_summary = serializers.DictField(required=False)
+    active_polls_count = serializers.IntegerField(required=False)
+
+
+# --- Badges, Feedback & Theme Poll Serializers ---
+class BadgeSerializer(serializers.ModelSerializer):
+    unlocked_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Badge
+        fields = (
+            'id',
+            'name',
+            'description',
+            'icon',
+            'color',
+            'criteria_type',
+            'threshold_value',
+            'points_reward',
+            'is_active',
+            'unlocked_count',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = ('id', 'unlocked_count', 'created_at', 'updated_at')
+
+    def get_unlocked_count(self, obj):
+        return getattr(obj, 'unlocked_total', obj.unlocked_by.count())
+
+    def validate_threshold_value(self, value):
+        if value < 1:
+            raise serializers.ValidationError("Le seuil doit être d'au moins 1.")
+        return value
+
+
+class QuizFeedbackSerializer(serializers.ModelSerializer):
+    user_name = serializers.SerializerMethodField()
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    user_country = serializers.CharField(source='user.country', read_only=True)
+    quiz_title = serializers.CharField(source='quiz.title', read_only=True)
+
+    class Meta:
+        model = QuizFeedback
+        fields = (
+            'id',
+            'quiz',
+            'quiz_title',
+            'user',
+            'user_name',
+            'user_email',
+            'user_country',
+            'rating',
+            'comment',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = ('id', 'quiz', 'quiz_title', 'user', 'user_name', 'user_email', 'user_country', 'created_at', 'updated_at')
+
+    def get_user_name(self, obj):
+        return f"{obj.user.first_name} {obj.user.last_name}".strip() or obj.user.email
+
+    def validate_rating(self, value):
+        if value < 1 or value > 5:
+            raise serializers.ValidationError('La note doit être comprise entre 1 et 5.')
+        return value
+
+
+class ThemeOptionSerializer(serializers.ModelSerializer):
+    votes_count = serializers.SerializerMethodField()
+    percentage = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ThemeOption
+        fields = ('id', 'title', 'description', 'order', 'votes_count', 'percentage')
+
+    def get_votes_count(self, obj):
+        return getattr(obj, 'votes_total', obj.votes.count())
+
+    def get_percentage(self, obj):
+        total = self.context.get('total_votes')
+        if total is None:
+            total = obj.poll.votes.count()
+        if not total:
+            return 0.0
+        votes_count = self.get_votes_count(obj)
+        return round((votes_count / total) * 100, 1)
+
+
+class ThemePollSerializer(serializers.ModelSerializer):
+    options = serializers.SerializerMethodField()
+    total_votes = serializers.SerializerMethodField()
+    user_voted_option_id = serializers.SerializerMethodField()
+    is_expired = serializers.ReadOnlyField()
+    is_open = serializers.ReadOnlyField()
+
+    class Meta:
+        model = ThemePoll
+        fields = (
+            'id',
+            'title',
+            'description',
+            'expiration_date',
+            'is_active',
+            'is_expired',
+            'is_open',
+            'total_votes',
+            'user_voted_option_id',
+            'options',
+            'created_at',
+            'updated_at',
+        )
+
+    def get_total_votes(self, obj):
+        return obj.votes.count()
+
+    def get_options(self, obj):
+        total_votes = self.get_total_votes(obj)
+        options_qs = obj.options.all().order_by('order', 'created_at')
+        return ThemeOptionSerializer(
+            options_qs,
+            many=True,
+            context={'total_votes': total_votes},
+        ).data
+
+    def get_user_voted_option_id(self, obj):
+        request = self.context.get('request')
+        if request and request.user and request.user.is_authenticated:
+            vote = obj.votes.filter(user=request.user).first()
+            return str(vote.option_id) if vote else None
+        return None
+
+
+class ThemePollCreateUpdateSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True, default='')
+    expiration_date = serializers.DateTimeField()
+    is_active = serializers.BooleanField(required=False, default=True)
+    options = serializers.ListField(child=serializers.DictField(), required=True)
+
+    def validate_options(self, value):
+        cleaned = []
+        for item in value:
+            opt_title = str(item.get('title') or '').strip()
+            if opt_title:
+                cleaned.append({
+                    'id': item.get('id'),
+                    'title': opt_title[:200],
+                    'description': str(item.get('description') or '').strip(),
+                })
+        if len(cleaned) < 2:
+            raise serializers.ValidationError('Un vote doit contenir au minimum 2 thèmes.')
+        return cleaned
+
+    def create(self, validated_data):
+        options_data = validated_data.pop('options')
+        user = self.context.get('request').user if self.context.get('request') else None
+        poll = ThemePoll.objects.create(created_by=user, **validated_data)
+        for idx, opt in enumerate(options_data, 1):
+            ThemeOption.objects.create(
+                poll=poll,
+                title=opt['title'],
+                description=opt['description'],
+                order=idx,
+            )
+        return poll
+
+    def update(self, instance, validated_data):
+        options_data = validated_data.pop('options', None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+
+        if options_data is not None:
+            existing_by_id = {str(o.id): o for o in instance.options.all()}
+            kept_ids = []
+            for idx, opt in enumerate(options_data, 1):
+                opt_id = str(opt.get('id')) if opt.get('id') else None
+                if opt_id and opt_id in existing_by_id:
+                    existing = existing_by_id[opt_id]
+                    existing.title = opt['title']
+                    existing.description = opt['description']
+                    existing.order = idx
+                    existing.save(update_fields=['title', 'description', 'order'])
+                    kept_ids.append(existing.id)
+                else:
+                    created = ThemeOption.objects.create(
+                        poll=instance,
+                        title=opt['title'],
+                        description=opt['description'],
+                        order=idx,
+                    )
+                    kept_ids.append(created.id)
+            instance.options.exclude(id__in=kept_ids).delete()
+
+        return instance

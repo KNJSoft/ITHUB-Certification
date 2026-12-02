@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { quizService, studentService } from '../../api/services';
 import { AttemptHistoryItem, Certification, Quiz } from '../../api/types';
-import { Play, Search, BookOpen, Award, ArrowUpRight, History, CheckCircle2, XCircle } from 'lucide-react';
+import { Play, Search, BookOpen, Award, ArrowUpRight, History, CheckCircle2, XCircle, Trophy, Vote, TrendingUp, Clock } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { LeaderboardResponse, ThemePollItem } from '../../api/types';
 import {
   computeStudentStats,
   filterStudentQuizzes,
@@ -11,6 +12,8 @@ import {
   normalizeApiList,
   QuizFilterMode,
 } from '../../utils/studentStats';
+import { buildStudentScoreSeries, formatPollCountdown } from '../../utils/communityStats';
+import { TrendAreaChart, DonutProgressChart } from '../../components/charts/StatsCharts';
 
 const DIFFICULTY_LABELS: Record<string, string> = {
   easy: 'Débutant',
@@ -22,6 +25,9 @@ export const Dashboard: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [certifications, setCertifications] = useState<Certification[]>([]);
   const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
+  const [polls, setPolls] = useState<ThemePollItem[]>([]);
+  const [votingOptionKey, setVotingOptionKey] = useState<string | null>(null);
   const [showAllAttempts, setShowAllAttempts] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -33,15 +39,19 @@ export const Dashboard: React.FC = () => {
     let active = true;
     const fetchData = async () => {
       try {
-        const [quizzesData, certsData, attemptsData] = await Promise.all([
+        const [quizzesData, certsData, attemptsData, lbData, pollsData] = await Promise.all([
           quizService.getQuizzes(),
           studentService.getCertifications().catch(() => []),
           studentService.getAttempts().catch(() => []),
+          studentService.getLeaderboard().catch(() => null),
+          studentService.getThemePolls().catch(() => []),
         ]);
         if (!active) return;
         setQuizzes(normalizeApiList<Quiz>(quizzesData));
         setCertifications(normalizeApiList<Certification>(certsData));
         setAttempts(normalizeApiList<AttemptHistoryItem>(attemptsData));
+        if (lbData) setLeaderboard(lbData);
+        setPolls(Array.isArray(pollsData) ? pollsData : []);
       } catch (err: any) {
         if (!active) return;
         setError(err.message || 'Erreur lors de la récupération des quiz');
@@ -59,6 +69,30 @@ export const Dashboard: React.FC = () => {
     () => computeStudentStats(quizzes, certifications),
     [quizzes, certifications],
   );
+
+  const scoreSeries = useMemo(
+    () => buildStudentScoreSeries(attempts).map((pt) => ({ label: pt.label, primary: pt.value })),
+    [attempts],
+  );
+
+  const featuredOpenPoll = useMemo(
+    () => polls.find((p) => p.is_open && p.options.length >= 2) || polls[0] || null,
+    [polls],
+  );
+
+  const handleQuickVote = async (pollId: string, optionId: string) => {
+    setVotingOptionKey(`${pollId}:${optionId}`);
+    try {
+      const res = await studentService.voteThemePoll(pollId, optionId);
+      if (res?.poll) {
+        setPolls((prev) => prev.map((p) => (p.id === pollId ? res.poll : p)));
+      }
+    } catch {
+      // Keep UI interactive even on error; full error feedback is on Community page
+    } finally {
+      setVotingOptionKey(null);
+    }
+  };
 
   const filteredQuizzes = useMemo(
     () => filterStudentQuizzes(quizzes, searchQuery, filterMode),
@@ -172,6 +206,116 @@ export const Dashboard: React.FC = () => {
             </div>
           </div>
         ))}
+      </section>
+
+      {/* Graphical Progression & Community Quick Vote */}
+      <section aria-label="Graphique de progression et communauté" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#f8fafc] flex items-center gap-2">
+                <TrendingUp size={17} className="text-[#2563eb]" />
+                <span>Évolution de vos scores</span>
+              </h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Courbe de performance sur vos dernières évaluations passées.
+              </p>
+            </div>
+            <Link
+              to="/app/community"
+              className="text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <span>Classement</span>
+              <ArrowUpRight size={13} />
+            </Link>
+          </div>
+          <TrendAreaChart
+            items={scoreSeries}
+            primaryLabel="Score obtenu (%)"
+            accentColor="#2563eb"
+            fixedMax={100}
+            unitSuffix="%"
+            emptyMessage="Passez votre premier quiz pour visualiser votre courbe de progression."
+          />
+        </div>
+
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          <div className="bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#f8fafc] flex items-center gap-2">
+                <Trophy size={16} className="text-[#2563eb]" />
+                <span>Points & Badges</span>
+              </h2>
+              <span className="font-mono text-xs font-bold text-[#60a5fa] bg-[#2563eb]/15 border border-[#2563eb]/30 px-2.5 py-1 rounded-lg tabular-nums">
+                {leaderboard?.me?.points ?? 0} pts
+              </span>
+            </div>
+            <DonutProgressChart
+              percentage={
+                leaderboard?.me?.total_badges_count
+                  ? Math.round(
+                      ((leaderboard.me.unlocked_badges_count || 0) / leaderboard.me.total_badges_count) * 100,
+                    )
+                  : 0
+              }
+              label={`${leaderboard?.me?.unlocked_badges_count ?? 0} / ${leaderboard?.me?.total_badges_count ?? 0} badges débloqués`}
+              sublabel={
+                leaderboard?.me?.global_rank
+                  ? `Classement mondial : #${leaderboard.me.global_rank} sur ${leaderboard.me.total_students}`
+                  : 'Complétez des quiz pour grimper dans le classement.'
+              }
+              accentColor="#2563eb"
+              size={96}
+            />
+          </div>
+
+          {featuredOpenPoll && (
+            <div className="bg-[#1e293b]/70 border border-[#2563eb]/40 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-[#f8fafc] flex items-center gap-2 truncate">
+                  <Vote size={16} className="text-[#60a5fa] shrink-0" />
+                  <span className="truncate">{featuredOpenPoll.title}</span>
+                </h2>
+                <span className="text-[11px] font-mono text-[#93c5fd] shrink-0 inline-flex items-center gap-1">
+                  <Clock size={11} />
+                  {formatPollCountdown(featuredOpenPoll.expiration_date)}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {featuredOpenPoll.options.slice(0, 3).map((opt) => {
+                  const isVoted = featuredOpenPoll.user_voted_option_id === opt.id;
+                  const optId = opt.id || '';
+                  return (
+                    <button
+                      key={optId || opt.title}
+                      type="button"
+                      disabled={!featuredOpenPoll.is_open || !optId || votingOptionKey === `${featuredOpenPoll.id}:${optId}`}
+                      onClick={() => optId && handleQuickVote(featuredOpenPoll.id, optId)}
+                      className={cn(
+                        'w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors flex items-center justify-between gap-3',
+                        isVoted
+                          ? 'bg-[#2563eb]/20 border-[#2563eb] text-white font-semibold'
+                          : 'bg-[#0b1222] border-[#334155] text-[#cbd5e1] hover:border-[#2563eb]/60',
+                      )}
+                    >
+                      <span className="truncate">{opt.title}</span>
+                      <span className="font-mono tabular-nums text-[11px] text-[#93c5fd] shrink-0">
+                        {opt.percentage ?? 0}%
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Link
+                to="/app/community?tab=votes"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd]"
+              >
+                <span>Voir tous les votes de thèmes</span>
+                <ArrowUpRight size={13} />
+              </Link>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Catalogue des évaluations */}

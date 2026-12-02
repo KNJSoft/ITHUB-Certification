@@ -16,8 +16,16 @@ import {
   Target,
   Plus,
   ArrowRight,
+  Star,
+  Globe2,
+  Vote,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import {
+  TrendAreaChart,
+  DonutProgressChart,
+  HorizontalBarChart,
+} from '../../components/charts/StatsCharts';
 
 export const AdminDashboard: React.FC = () => {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -100,6 +108,29 @@ export const AdminDashboard: React.FC = () => {
   ];
 
   const quizPerformance = stats?.quiz_performance || [];
+  const dailyTrendItems = (stats?.daily_activity || []).map((d) => ({
+    label: d.label,
+    primary: d.attempts,
+    secondary: d.certifications,
+  }));
+  const countryChartItems = (stats?.top_countries || []).slice(0, 6).map((c) => ({
+    id: c.country,
+    label: c.country,
+    value: c.total_points,
+    valueLabel: `${c.total_points} pts`,
+    helper: `${c.members_count} membre${c.members_count > 1 ? 's' : ''}`,
+    color: '#7c3aed',
+  }));
+  const ratingDistItems = ['5', '4', '3', '2', '1'].map((star) => {
+    const count = stats?.feedback_summary?.distribution?.[star] ?? 0;
+    return {
+      id: star,
+      label: `${star} étoile${star !== '1' ? 's' : ''}`,
+      value: count,
+      valueLabel: `${count}`,
+      color: Number(star) >= 4 ? '#10b981' : Number(star) === 3 ? '#f59e0b' : '#ef4444',
+    };
+  });
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -166,70 +197,46 @@ export const AdminDashboard: React.FC = () => {
         ))}
       </div>
 
-      {/* Global Success Rate + Quiz Performance Analytics */}
+      {/* Graphical Analytics Section */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 space-y-5">
-          <div className="flex items-center justify-between gap-4">
+        <div className="xl:col-span-2 bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-                <Target size={18} className="text-[#a78bfa]" />
-                Performance par Quiz
+                <TrendingUp size={18} className="text-[#a78bfa]" />
+                Activité des 14 derniers jours
               </h2>
               <p className="text-xs text-[#94a3b8] mt-0.5">
-                Taux de réussite et certifications délivrées par examen.
+                Évolution quotidienne des tentatives et certifications délivrées.
               </p>
             </div>
-            <Link
-              to="/admin/quizzes"
-              className="text-xs font-bold text-[#a78bfa] hover:text-white flex items-center gap-1 transition-colors"
-            >
-              Gérer les quiz
-              <ArrowRight size={14} />
-            </Link>
+            <div className="flex items-center gap-2 text-xs">
+              <Link
+                to="/admin/badges"
+                className="px-3 py-1.5 rounded-lg bg-[#7c3aed]/15 border border-[#7c3aed]/30 text-[#c4b5fd] font-bold hover:text-white transition-colors"
+              >
+                {stats?.badges_summary?.active_badges ?? 0} badges actifs
+              </Link>
+              <Link
+                to="/admin/community"
+                className="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold hover:text-white transition-colors inline-flex items-center gap-1"
+              >
+                <Vote size={12} />
+                {stats?.active_polls_count ?? 0} vote{(stats?.active_polls_count ?? 0) > 1 ? 's' : ''}
+              </Link>
+            </div>
           </div>
 
-          {quizPerformance.length === 0 ? (
-            <div className="py-10 text-center text-sm text-[#64748b]">
-              Aucune donnée de performance disponible pour le moment.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {quizPerformance.map((q) => (
-                <div
-                  key={q.id}
-                  className="p-4 rounded-xl bg-[#0f172a]/70 border border-[#7c3aed15] space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="font-bold text-sm text-white truncate">{q.title}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#7c3aed]/15 text-[#c4b5fd] text-[10px] font-bold uppercase">
-                        {q.category}
-                      </span>
-                      {!q.is_active && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-700/60 text-slate-300 text-[10px] font-bold uppercase">
-                          Inactif
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4 text-xs font-bold tabular-nums">
-                      <span className="text-[#94a3b8]">{q.attempts_count} essais</span>
-                      <span className="text-[#c4b5fd]">{q.certifications_count} certif.</span>
-                      <span className="text-emerald-400">{q.pass_rate}% réussite</span>
-                    </div>
-                  </div>
-                  <div className="h-2 bg-[#0a0f1d] rounded-full overflow-hidden border border-[#7c3aed15]">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#7c3aed] to-[#a855f7] rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, Math.max(0, q.pass_rate))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <TrendAreaChart
+            items={dailyTrendItems}
+            primaryLabel="Tentatives"
+            secondaryLabel="Certifications"
+            accentColor="#7c3aed"
+            secondaryColor="#10b981"
+          />
         </div>
 
-        {/* Global Success Rate & Quick CTA */}
+        {/* Global Success Rate Donut & Quick CTA */}
         <div className="space-y-6">
           <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -238,18 +245,13 @@ export const AdminDashboard: React.FC = () => {
               </span>
               <TrendingUp size={18} className="text-[#a78bfa]" />
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-4xl font-black text-white tabular-nums">
-                {stats?.success_rate ?? 0}%
-              </span>
-              <span className="text-xs text-[#94a3b8]">des tentatives validées</span>
-            </div>
-            <div className="h-2.5 bg-[#0f172a] rounded-full overflow-hidden border border-[#7c3aed20]">
-              <div
-                className="h-full bg-gradient-to-r from-[#7c3aed] to-[#c084fc] rounded-full"
-                style={{ width: `${Math.min(100, Math.max(0, stats?.success_rate || 0))}%` }}
-              />
-            </div>
+            <DonutProgressChart
+              percentage={stats?.success_rate ?? 0}
+              label={`${stats?.total_certifications ?? 0} certifications`}
+              sublabel="Ratio global de réussite sur l'ensemble des tentatives."
+              accentColor="#7c3aed"
+              size={112}
+            />
           </div>
 
           <div className="bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] rounded-2xl p-6 text-white shadow-2xl space-y-4">
@@ -270,6 +272,108 @@ export const AdminDashboard: React.FC = () => {
               Créer un Quiz
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Countries + Ratings + Quiz Performance Analytics */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-black text-white uppercase tracking-tight flex items-center gap-2">
+                <Globe2 size={17} className="text-[#a78bfa]" />
+                Top Pays (Points)
+              </h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Cumul des points de la communauté par pays.
+              </p>
+            </div>
+            <Link to="/admin/community" className="text-xs font-bold text-[#a78bfa] hover:text-white">
+              Classement
+            </Link>
+          </div>
+          <HorizontalBarChart
+            items={countryChartItems}
+            accentColor="#7c3aed"
+            emptyMessage="Aucun pays renseigné pour le moment."
+          />
+        </div>
+
+        <div className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-black text-white uppercase tracking-tight flex items-center gap-2">
+                <Star size={17} className="text-amber-400" />
+                Satisfaction Étudiants
+              </h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Moyenne : {stats?.feedback_summary?.average_rating ?? 0}/5 ({stats?.feedback_summary?.total_reviews ?? 0} avis)
+              </p>
+            </div>
+            <Link to="/admin/community" className="text-xs font-bold text-[#a78bfa] hover:text-white">
+              Voir avis
+            </Link>
+          </div>
+          <HorizontalBarChart
+            items={ratingDistItems}
+            accentColor="#7c3aed"
+            emptyMessage="Aucun avis reçu pour le moment."
+          />
+        </div>
+
+        <div className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-black text-white uppercase tracking-tight flex items-center gap-2">
+                <Target size={17} className="text-[#a78bfa]" />
+                Performance par Quiz
+              </h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Taux de réussite par examen.
+              </p>
+            </div>
+            <Link
+              to="/admin/quizzes"
+              className="text-xs font-bold text-[#a78bfa] hover:text-white flex items-center gap-1 transition-colors"
+            >
+              Gérer
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          {quizPerformance.length === 0 ? (
+            <div className="py-10 text-center text-sm text-[#64748b]">
+              Aucune donnée de performance disponible pour le moment.
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {quizPerformance.slice(0, 5).map((q) => (
+                <div
+                  key={q.id}
+                  className="p-3.5 rounded-xl bg-[#0f172a]/70 border border-[#7c3aed15] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs text-white truncate">{q.title}</span>
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums shrink-0">
+                      {q.pass_rate}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-[#0a0f1d] rounded-full overflow-hidden border border-[#7c3aed15]">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#7c3aed] to-[#a855f7] rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, q.pass_rate))}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#94a3b8]">
+                    <span>{q.attempts_count} essais · {q.certifications_count} certif.</span>
+                    {q.average_rating != null && (
+                      <span className="text-amber-300 font-bold">★ {q.average_rating}/5</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

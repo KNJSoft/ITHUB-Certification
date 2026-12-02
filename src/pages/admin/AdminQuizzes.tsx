@@ -957,6 +957,9 @@ export const AdminQuizzes: React.FC = () => {
                   <p className="text-xs text-[#94a3b8] mt-1">
                     {resultsData.quiz.total_attempts} tentatives · {resultsData.quiz.pass_rate}% réussite ·{' '}
                     {resultsData.quiz.certifications_count} certifications délivrées
+                    {resultsData.quiz.average_rating != null && (
+                      <> · ★ {resultsData.quiz.average_rating}/5 ({resultsData.quiz.reviews_count ?? 0} avis)</>
+                    )}
                   </p>
                 )}
               </div>
@@ -1077,6 +1080,55 @@ export const AdminQuizzes: React.FC = () => {
                       </table>
                     </div>
                   )}
+
+                  {/* Student Feedback & Ratings for this quiz */}
+                  <div className="pt-5 border-t border-[#7c3aed15] space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-black uppercase tracking-widest text-[#a78bfa]">
+                        Avis et notes des étudiants ({resultsData.feedbacks?.length || 0})
+                      </h3>
+                      {resultsData.quiz.average_rating != null && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                          <Star size={12} className="fill-amber-400 text-amber-400" />
+                          {resultsData.quiz.average_rating}/5
+                        </span>
+                      )}
+                    </div>
+
+                    {!resultsData.feedbacks || resultsData.feedbacks.length === 0 ? (
+                      <p className="text-xs text-[#64748b]">Aucun avis soumis sur ce quiz pour le moment.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {resultsData.feedbacks.map((fb) => (
+                          <div
+                            key={fb.id}
+                            className="p-3.5 rounded-xl bg-[#0f172a] border border-[#7c3aed20] space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-white">{fb.user_name}</span>
+                              <div className="flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                  <Star
+                                    key={s}
+                                    size={11}
+                                    className={cn(
+                                      s <= fb.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-600',
+                                    )}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            <p className="text-xs text-[#cbd5e1]">
+                              {fb.comment || 'Note sans commentaire.'}
+                            </p>
+                            <p className="text-[10px] text-[#64748b]">
+                              {new Date(fb.updated_at).toLocaleDateString('fr-FR')}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )
             )}

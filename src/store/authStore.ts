@@ -12,6 +12,8 @@ interface User {
   phone_number?: string;
   country?: string;
   country_code?: string;
+  points?: number;
+  badges_count?: number;
   created_at: string;
 }
 

@@ -33,4 +33,51 @@ export function getRefreshTokenUrl(baseUrl: string): string {
   return `${normalizedBase}auth/token/refresh/`;
 }
 
+export function getBackendOrigin(baseUrl: string = API_BASE_URL): string {
+  const resolved = resolveApiBaseUrl(baseUrl);
+  if (/^https?:\/\//i.test(resolved)) {
+    try {
+      return new URL(resolved).origin;
+    } catch {
+      // Fall back to default origin
+    }
+  }
+  return 'https://hubit.pythonanywhere.com';
+}
+
+export function resolveMediaUrl(
+  rawUrl?: string | null,
+  fallbackPath?: string | null,
+  apiBaseUrl: string = API_BASE_URL,
+): string | null {
+  const candidate = (rawUrl || fallbackPath || '').trim();
+  if (!candidate) return null;
+
+  if (/^(data:|blob:)/i.test(candidate)) {
+    return candidate;
+  }
+
+  const origin = getBackendOrigin(apiBaseUrl);
+
+  if (/^https?:\/\//i.test(candidate)) {
+    try {
+      const parsed = new URL(candidate);
+      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+      if (parsed.protocol === 'http:' && !isLocal) {
+        parsed.protocol = 'https:';
+      }
+      return parsed.toString();
+    } catch {
+      return candidate;
+    }
+  }
+
+  // Relative path such as '/media/profile_images/x.jpg', 'media/profile_images/x.jpg', or 'profile_images/x.jpg'
+  let normalizedPath = candidate.startsWith('/') ? candidate : `/${candidate}`;
+  if (!normalizedPath.startsWith('/media/')) {
+    normalizedPath = `/media${normalizedPath}`;
+  }
+  return `${origin}${normalizedPath}`;
+}
+
 export const API_BASE_URL = resolveApiBaseUrl(import.meta.env?.VITE_API_URL);

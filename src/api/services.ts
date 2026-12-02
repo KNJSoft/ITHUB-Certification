@@ -377,7 +377,97 @@ export const adminService = {
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de l\'enregistrement des paramètres');
     }
-  }
+  },
+
+  getBadges: async () => {
+    try {
+      const response = await api.get('/admin/badges/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des badges');
+    }
+  },
+
+  createBadge: async (badgeData: any) => {
+    try {
+      const response = await api.post('/admin/badges/', badgeData);
+      return response.data;
+    } catch (error: any) {
+      const data = error.response?.data;
+      const firstErr = data?.name?.[0] || data?.error || data?.detail;
+      throw new Error(firstErr || 'Erreur lors de la création du badge');
+    }
+  },
+
+  updateBadge: async (badgeId: string, badgeData: any) => {
+    try {
+      const response = await api.patch(`/admin/badges/${badgeId}/`, badgeData);
+      return response.data;
+    } catch (error: any) {
+      const data = error.response?.data;
+      const firstErr = data?.name?.[0] || data?.error || data?.detail;
+      throw new Error(firstErr || 'Erreur lors de la mise à jour du badge');
+    }
+  },
+
+  deleteBadge: async (badgeId: string) => {
+    try {
+      await api.delete(`/admin/badges/${badgeId}/`);
+      return { success: true };
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la suppression du badge');
+    }
+  },
+
+  getThemePolls: async () => {
+    try {
+      const response = await api.get('/admin/theme-polls/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des sondages');
+    }
+  },
+
+  createThemePoll: async (pollData: any) => {
+    try {
+      const response = await api.post('/admin/theme-polls/', pollData);
+      return response.data;
+    } catch (error: any) {
+      const data = error.response?.data;
+      const firstErr = data?.options?.[0] || data?.expiration_date?.[0] || data?.error;
+      throw new Error(firstErr || 'Erreur lors de la création du sondage');
+    }
+  },
+
+  updateThemePoll: async (pollId: string, pollData: any) => {
+    try {
+      const response = await api.patch(`/admin/theme-polls/${pollId}/`, pollData);
+      return response.data;
+    } catch (error: any) {
+      const data = error.response?.data;
+      const firstErr = data?.options?.[0] || data?.expiration_date?.[0] || data?.error;
+      throw new Error(firstErr || 'Erreur lors de la mise à jour du sondage');
+    }
+  },
+
+  deleteThemePoll: async (pollId: string) => {
+    try {
+      await api.delete(`/admin/theme-polls/${pollId}/`);
+      return { success: true };
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la suppression du sondage');
+    }
+  },
+
+  getFeedbackSummary: async (quizId?: string) => {
+    try {
+      const params = quizId ? { quiz_id: quizId } : undefined;
+      const response = await api.get('/admin/feedback/', { params });
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des avis');
+    }
+  },
 };
 
 // --- Student Service ---
@@ -428,6 +518,61 @@ export const studentService = {
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Tentative introuvable');
+    }
+  },
+
+  getQuizFeedback: async (quizId: string) => {
+    try {
+      const response = await api.get(`/quizzes/${quizId}/feedback/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la récupération de votre avis');
+    }
+  },
+
+  submitQuizFeedback: async (quizId: string, payload: { rating: number; comment: string }) => {
+    try {
+      const response = await api.post(`/quizzes/${quizId}/feedback/`, payload);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de l\'envoi de votre avis');
+    }
+  },
+
+  getLeaderboard: async (country?: string) => {
+    try {
+      const params = country ? { country } : undefined;
+      const response = await api.get('/leaderboard/', { params });
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement du classement');
+    }
+  },
+
+  getBadges: async () => {
+    try {
+      const response = await api.get('/badges/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des badges');
+    }
+  },
+
+  getThemePolls: async () => {
+    try {
+      const response = await api.get('/theme-polls/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des votes de thèmes');
+    }
+  },
+
+  voteThemePoll: async (pollId: string, optionId: string) => {
+    try {
+      const response = await api.post(`/theme-polls/${pollId}/vote/`, { option_id: optionId });
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de l\'enregistrement de votre vote');
     }
   },
 

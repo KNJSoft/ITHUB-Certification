@@ -1,10 +1,25 @@
 from django.contrib import admin
-from .models import User, Quiz, Question, Option, Attempt, Certification, PlatformSettings
+from .models import (
+    User,
+    Quiz,
+    Question,
+    Option,
+    Attempt,
+    Certification,
+    PlatformSettings,
+    PointTransaction,
+    Badge,
+    UserBadge,
+    QuizFeedback,
+    ThemePoll,
+    ThemeOption,
+    ThemeVote,
+)
 
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
-    list_display = ('email', 'first_name', 'last_name', 'role', 'is_active', 'created_at')
+    list_display = ('email', 'first_name', 'last_name', 'role', 'points', 'is_active', 'created_at')
     list_filter = ('role', 'is_active', 'created_at')
     search_fields = ('email', 'first_name', 'last_name')
     ordering = ('-created_at',)
@@ -12,7 +27,7 @@ class UserAdmin(admin.ModelAdmin):
     
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Personal info', {'fields': ('first_name', 'last_name', 'phone_number', 'country', 'country_code', 'profile_image')}),
+        ('Personal info', {'fields': ('first_name', 'last_name', 'phone_number', 'country', 'country_code', 'profile_image', 'points')}),
         ('Permissions', {'fields': ('role', 'is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Important dates', {'fields': ('last_login', 'date_joined', 'created_at', 'updated_at')}),
     )
@@ -72,4 +87,47 @@ class CertificationAdmin(admin.ModelAdmin):
 @admin.register(PlatformSettings)
 class PlatformSettingsAdmin(admin.ModelAdmin):
     list_display = ('platform_name', 'support_email', 'default_min_score_percentage', 'default_max_attempts', 'updated_at')
+
+
+@admin.register(PointTransaction)
+class PointTransactionAdmin(admin.ModelAdmin):
+    list_display = ('user', 'points', 'category', 'reason', 'created_at')
+    list_filter = ('category', 'created_at')
+    search_fields = ('user__email', 'reason')
+
+
+@admin.register(Badge)
+class BadgeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'criteria_type', 'threshold_value', 'points_reward', 'is_active', 'created_at')
+    list_filter = ('criteria_type', 'is_active')
+    search_fields = ('name', 'description')
+
+
+@admin.register(UserBadge)
+class UserBadgeAdmin(admin.ModelAdmin):
+    list_display = ('user', 'badge', 'unlocked_at')
+    list_filter = ('badge', 'unlocked_at')
+
+
+@admin.register(QuizFeedback)
+class QuizFeedbackAdmin(admin.ModelAdmin):
+    list_display = ('quiz', 'user', 'rating', 'updated_at')
+    list_filter = ('rating', 'quiz')
+    search_fields = ('user__email', 'quiz__title', 'comment')
+
+
+@admin.register(ThemePoll)
+class ThemePollAdmin(admin.ModelAdmin):
+    list_display = ('title', 'is_active', 'expiration_date', 'created_at')
+    list_filter = ('is_active', 'expiration_date')
+
+
+@admin.register(ThemeOption)
+class ThemeOptionAdmin(admin.ModelAdmin):
+    list_display = ('title', 'poll', 'order')
+
+
+@admin.register(ThemeVote)
+class ThemeVoteAdmin(admin.ModelAdmin):
+    list_display = ('poll', 'option', 'user', 'created_at')
 

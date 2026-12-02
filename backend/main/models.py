@@ -61,6 +61,7 @@ class User(AbstractUser):
     phone_number = models.CharField(max_length=20, blank=True, null=True, help_text="Numéro de téléphone")
     country = models.CharField(max_length=100, blank=True, null=True, help_text="Pays de résidence")
     country_code = models.CharField(max_length=5, blank=True, null=True, help_text="Code pays (ex: FR, US, etc.)")
+    points = models.PositiveIntegerField(default=0, help_text="Points cumulés par l'utilisateur")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)  # Pour activer/désactiver le compte
@@ -85,6 +86,7 @@ class User(AbstractUser):
             models.Index(fields=['email']),
             models.Index(fields=['role']),
             models.Index(fields=['country']),
+            models.Index(fields=['role', 'points']),
         ]
 
     def __str__(self):
@@ -480,6 +482,7 @@ class PlatformSettings(models.Model):
     default_max_attempts = models.PositiveIntegerField(default=2)
     default_timer_minutes = models.PositiveIntegerField(default=30)
     default_validity_hours = models.PositiveIntegerField(default=24)
+    default_badges_seeded = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -493,3 +496,191 @@ class PlatformSettings(models.Model):
 
     def __str__(self):
         return self.platform_name
+
+
+# --- 7. Points, Badges, Quiz Feedback & Theme Voting ---
+class PointTransaction(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='point_transactions')
+    points = models.IntegerField()
+    reason = models.CharField(max_length=255)
+    category = models.CharField(
+        max_length=32,
+        choices=[
+            ('quiz_attempt', 'Participation quiz'),
+            ('quiz_passed', 'Réussite quiz'),
+            ('perfect_score', 'Score parfait'),
+            ('certification', 'Certification obtenue'),
+            ('badge_unlock', 'Badge débloqué'),
+            ('feedback', 'Avis sur quiz'),
+            ('theme_vote', 'Vote de thème'),
+            ('manual', 'Attribution'),
+        ],
+        default='quiz_attempt',
+    )
+    reference_id = models.CharField(max_length=64, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Transaction de points"
+        verbose_name_plural = "Transactions de points"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'created_at']),
+            models.Index(fields=['category']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email}: +{self.points} pts ({self.reason})"
+
+
+class BadgeCriteriaType(models.TextChoices):
+    ATTEMPTS_COUNT = 'attempts_count', 'Tentatives complétées'
+    QUIZZES_PASSED = 'quizzes_passed', 'Quiz réussis'
+    CERTIFICATIONS_COUNT = 'certifications_count', 'Certifications obtenues'
+    POINTS_REACHED = 'points_reached', 'Points cumulés'
+    PERFECT_SCORE = 'perfect_score', 'Score parfait (100%)'
+    FEEDBACK_COUNT = 'feedback_count', 'Avis laissés'
+    VOTES_COUNT = 'votes_count', 'Votes effectués'
+
+
+class Badge(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    name = models.CharField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+    icon = models.CharField(max_length=40, default='award')
+    color = models.CharField(max_length=32, default='#2563eb')
+    criteria_type = models.CharField(
+        max_length=40,
+        choices=BadgeCriteriaType.choices,
+        default=BadgeCriteriaType.CERTIFICATIONS_COUNT,
+    )
+    threshold_value = models.PositiveIntegerField(default=1)
+    points_reward = models.PositiveIntegerField(default=25)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Badge"
+        verbose_name_plural = "Badges"
+        ordering = ['threshold_value', 'created_at']
+        indexes = [
+            models.Index(fields=['is_active', 'criteria_type']),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.criteria_type} >= {self.threshold_value})"
+
+
+class UserBadge(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='user_badges')
+    badge = models.ForeignKey(Badge, on_delete=models.CASCADE, related_name='unlocked_by')
+    unlocked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Badge débloqué"
+        verbose_name_plural = "Badges débloqués"
+        ordering = ['-unlocked_at']
+        unique_together = ['user', 'badge']
+        indexes = [
+            models.Index(fields=['user', 'unlocked_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} - {self.badge.name}"
+
+
+class QuizFeedback(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='quiz_feedbacks')
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name='feedbacks')
+    attempt = models.ForeignKey(Attempt, on_delete=models.SET_NULL, null=True, blank=True, related_name='feedbacks')
+    rating = models.PositiveSmallIntegerField(help_text="Note de 1 à 5 étoiles")
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Avis sur quiz"
+        verbose_name_plural = "Avis sur quiz"
+        ordering = ['-updated_at']
+        unique_together = ['user', 'quiz']
+        indexes = [
+            models.Index(fields=['quiz', 'rating']),
+            models.Index(fields=['updated_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} -> {self.quiz.title} ({self.rating}/5)"
+
+
+class ThemePoll(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    expiration_date = models.DateTimeField(help_text="Date limite du vote")
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_polls')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Vote de thèmes"
+        verbose_name_plural = "Votes de thèmes"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['is_active', 'expiration_date']),
+        ]
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.expiration_date
+
+    @property
+    def is_open(self):
+        return self.is_active and not self.is_expired
+
+    def __str__(self):
+        return self.title
+
+
+class ThemeOption(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    poll = models.ForeignKey(ThemePoll, on_delete=models.CASCADE, related_name='options')
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    order = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Option de thème"
+        verbose_name_plural = "Options de thème"
+        ordering = ['order', 'created_at']
+        indexes = [
+            models.Index(fields=['poll', 'order']),
+        ]
+
+    def __str__(self):
+        return f"{self.poll.title} - {self.title}"
+
+
+class ThemeVote(models.Model):
+    id = models.CharField(max_length=36, primary_key=True, default=generate_uuid_pk, editable=False)
+    poll = models.ForeignKey(ThemePoll, on_delete=models.CASCADE, related_name='votes')
+    option = models.ForeignKey(ThemeOption, on_delete=models.CASCADE, related_name='votes')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='theme_votes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Vote d'étudiant"
+        verbose_name_plural = "Votes d'étudiants"
+        unique_together = ['poll', 'user']
+        indexes = [
+            models.Index(fields=['poll', 'option']),
+            models.Index(fields=['user']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} -> {self.option.title}"
