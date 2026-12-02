@@ -31,7 +31,9 @@ import { cn } from '../../lib/utils';
 import {
   computeStudentStats,
   filterStudentQuizzes,
+  getRemainingAttempts,
   isQuizExpired,
+  isQuizPassed,
   normalizeApiList,
   QuizFilterMode,
 } from '../../utils/studentStats';
@@ -135,8 +137,8 @@ export const Dashboard: React.FC = () => {
   };
 
   const filteredQuizzes = useMemo(
-    () => filterStudentQuizzes(quizzes, searchQuery, filterMode),
-    [quizzes, searchQuery, filterMode],
+    () => filterStudentQuizzes(quizzes, searchQuery, filterMode, new Date(), certifications, attempts),
+    [quizzes, searchQuery, filterMode, certifications, attempts],
   );
 
   const visibleAttempts = useMemo(
@@ -512,11 +514,12 @@ export const Dashboard: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredQuizzes.map((quiz) => {
               const expired = !quiz.is_active || isQuizExpired(quiz.expiration_date);
-              const attemptsRemaining = Math.max(0, quiz.max_attempts - (quiz.attempts_count || 0));
-              const canStart = !expired && attemptsRemaining > 0;
+              const hasPassed = isQuizPassed(quiz, certifications, attempts);
+              const attemptsRemaining = getRemainingAttempts(quiz, hasPassed);
+              const canStart = !expired && !hasPassed && attemptsRemaining > 0;
               const questionsCount = quiz.questions_count ?? quiz.questions?.length ?? 0;
               const difficultyLabel = DIFFICULTY_LABELS[quiz.difficulty] || quiz.difficulty || 'Standard';
-              const isCertified = certifications.some((cert) => cert.quiz === quiz.id);
+              const isCertified = hasPassed || certifications.some((cert) => cert.quiz === quiz.id);
 
               return (
                 <article
@@ -575,7 +578,7 @@ export const Dashboard: React.FC = () => {
                       <div>
                         <dt className="text-[#94a3b8]">Essais rest.</dt>
                         <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
-                          {attemptsRemaining}/{quiz.max_attempts}
+                          {hasPassed ? 'Validé' : `${attemptsRemaining}/${quiz.max_attempts}`}
                         </dd>
                       </div>
                     </dl>
@@ -588,10 +591,17 @@ export const Dashboard: React.FC = () => {
                         'w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]',
                         canStart
                           ? 'bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-md shadow-[#2563eb]/25'
-                          : 'bg-[#334155]/60 text-[#94a3b8] cursor-not-allowed',
+                          : hasPassed
+                            ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 cursor-not-allowed'
+                            : 'bg-[#334155]/60 text-[#94a3b8] cursor-not-allowed',
                       )}
                     >
-                      {expired ? (
+                      {hasPassed ? (
+                        <>
+                          <CheckCircle2 size={15} />
+                          <span>Déjà validé</span>
+                        </>
+                      ) : expired ? (
                         <span>Session clôturée</span>
                       ) : attemptsRemaining === 0 ? (
                         <span>Tentatives épuisées</span>

@@ -42,7 +42,7 @@ from .serializers import (
     AttemptSubmitSerializer, AttemptResultSerializer, AttemptHistorySerializer, CertificationSerializer,
     UserListSerializer, StatsSerializer, PlatformSettingsSerializer,
     BadgeSerializer, QuizFeedbackSerializer, ThemePollSerializer, ThemePollCreateUpdateSerializer,
-    _build_media_url,
+    _build_media_url, _user_has_passed_quiz,
 )
 from .gamification import (
     award_points,
@@ -586,8 +586,11 @@ class QuizDetailView(RetrieveAPIView):
         serializer = self.get_serializer(instance)
         data = dict(serializer.data)
 
+        has_passed = _user_has_passed_quiz(request.user, instance)
+        data['has_passed'] = has_passed
+
         attempt_count = Attempt.objects.filter(user=request.user, quiz=instance).count()
-        if attempt_count < instance.max_attempts:
+        if not has_passed and attempt_count < instance.max_attempts:
             session = _get_or_create_active_session(request.user, instance)
             data['session'] = {
                 'id': str(session.id),
@@ -611,6 +614,12 @@ def quiz_session_progress(request, id):
         quiz = Quiz.objects.get(id=id)
     except Quiz.DoesNotExist:
         return Response({'error': 'Quiz non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+    if _user_has_passed_quiz(request.user, quiz):
+        return Response(
+            {'error': 'Vous avez déjà validé ce quiz.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     session = (
         QuizSession.objects
@@ -665,6 +674,13 @@ class QuizAttemptView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
+            # Bloquer toute nouvelle tentative si l'étudiant a déjà validé ce quiz
+            if _user_has_passed_quiz(request.user, quiz):
+                return Response(
+                    {'error': 'Vous avez déjà validé ce quiz. Une nouvelle tentative n’est plus autorisée.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             # Check max attempts
             attempt_count = Attempt.objects.filter(user=request.user, quiz=quiz).count()
             if attempt_count >= quiz.max_attempts:
@@ -743,7 +759,9 @@ class QuizAttemptView(APIView):
                     quiz=quiz,
                     defaults={'obtained_date': timezone.now()}
                 )
-                if certification_created:
+                has_png = bool(certification.png_file and certification.png_file.storage.exists(certification.png_file.name))
+                has_pdf = bool(certification.pdf_file and certification.pdf_file.storage.exists(certification.pdf_file.name))
+                if certification_created or not has_png or not has_pdf:
                     generate_certification_files(certification)
 
             rewards = process_quiz_attempt_rewards(
@@ -753,7 +771,7 @@ class QuizAttemptView(APIView):
                 certification_created,
             )
 
-            remaining_attempts = max(0, quiz.max_attempts - (attempt_count + 1))
+            remaining_attempts = 0 if passed else max(0, quiz.max_attempts - (attempt_count + 1))
             question_review = _build_question_review(quiz, answers)
 
             return Response({
@@ -761,6 +779,7 @@ class QuizAttemptView(APIView):
                 'correct_answers': correct_answers_data,
                 'question_review': question_review,
                 'remaining_attempts': remaining_attempts,
+                'already_passed': passed,
                 'certification_obtained': certification is not None,
                 'points_earned': rewards['points_earned'],
                 'total_points': rewards['total_points'],
@@ -801,8 +820,9 @@ class AttemptDetailView(APIView):
             return Response({'error': 'Tentative introuvable'}, status=status.HTTP_404_NOT_FOUND)
 
         review = _build_question_review(attempt.quiz, attempt.answers)
+        already_passed = attempt.passed or _user_has_passed_quiz(request.user, attempt.quiz)
         total_attempts = Attempt.objects.filter(user=request.user, quiz=attempt.quiz).count()
-        remaining_attempts = max(0, attempt.quiz.max_attempts - total_attempts)
+        remaining_attempts = 0 if already_passed else max(0, attempt.quiz.max_attempts - total_attempts)
 
         correct_answers_map = {
             item['question_id']: item['correct_option_id']
@@ -815,6 +835,7 @@ class AttemptDetailView(APIView):
             'correct_answers': correct_answers_map,
             'question_review': review,
             'remaining_attempts': remaining_attempts,
+            'already_passed': already_passed,
         })
 
 

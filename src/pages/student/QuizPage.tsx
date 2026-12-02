@@ -10,7 +10,7 @@ import {
   resolveInitialQuizState,
   writeQuizDraft,
 } from '../../utils/quizSession';
-import { ChevronRight, ChevronLeft, Flag, Timer, ArrowLeft } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Flag, Timer, ArrowLeft, Award, CheckCircle2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 
@@ -29,6 +29,7 @@ export const QuizPage: React.FC = () => {
   const [error, setError] = useState('');
   const [timeLeft, setTimeLeft] = useState(0);
   const [hasStarted, setHasStarted] = useState(false);
+  const [alreadyPassed, setAlreadyPassed] = useState(false);
 
   const submittedRef = useRef(false);
   const hydratedRef = useRef(false);
@@ -46,11 +47,21 @@ export const QuizPage: React.FC = () => {
     let active = true;
     hydratedRef.current = false;
     submittedRef.current = false;
+    setAlreadyPassed(false);
 
     const fetchQuiz = async () => {
       try {
         const data: QuizDetail = await quizService.getQuizById(id!);
         if (!active) return;
+
+        if (data.has_passed) {
+          setQuiz(data);
+          setAlreadyPassed(true);
+          if (draftKey) {
+            clearQuizDraft(window.localStorage, draftKey);
+          }
+          return;
+        }
 
         const key = buildQuizDraftKey(userId, id!);
         const draft = readQuizDraft(window.localStorage, key);
@@ -82,7 +93,7 @@ export const QuizPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [id, userId]);
+  }, [draftKey, id, userId]);
 
   useEffect(() => {
     if (!hasStarted || !hydratedRef.current || !draftKey) return;
@@ -157,6 +168,45 @@ export const QuizPage: React.FC = () => {
       <div className="max-w-3xl mx-auto space-y-6" aria-busy="true">
         <div className="h-20 bg-[#1e293b]/70 border border-[#334155]/60 rounded-2xl animate-pulse" />
         <div className="h-80 bg-[#1e293b]/70 border border-[#334155]/60 rounded-2xl animate-pulse" />
+      </div>
+    );
+  }
+
+  if (alreadyPassed && quiz) {
+    return (
+      <div className="max-w-lg mx-auto py-16">
+        <div className="bg-[#1e293b]/85 border border-emerald-500/40 rounded-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 mx-auto flex items-center justify-center">
+            <CheckCircle2 size={32} />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+              Évaluation déjà validée
+            </p>
+            <h1 className="text-xl font-bold text-[#f8fafc]">{quiz.title}</h1>
+            <p className="text-sm text-[#94a3b8] leading-relaxed">
+              Vous avez déjà réussi ce quiz et obtenu votre certification. Il n&apos;est plus autorisé de repasser cette évaluation.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => navigate('/app/certifications')}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] rounded-xl text-sm font-semibold text-white transition-colors"
+            >
+              <Award size={16} />
+              <span>Voir mon certificat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/app/dashboard')}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0f172a] hover:bg-[#334155] border border-[#334155] rounded-xl text-sm font-semibold text-[#f8fafc] transition-colors"
+            >
+              <ArrowLeft size={16} />
+              <span>Tableau de bord</span>
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

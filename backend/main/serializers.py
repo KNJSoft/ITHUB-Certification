@@ -159,19 +159,33 @@ class StudentQuestionSerializer(serializers.ModelSerializer):
         fields = ('id', 'text', 'order', 'options')
 
 
+def _user_has_passed_quiz(user, quiz) -> bool:
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    return (
+        Attempt.objects.filter(user=user, quiz=quiz, passed=True).exists()
+        or Certification.objects.filter(user=user, quiz=quiz).exists()
+    )
+
+
 class QuizListSerializer(serializers.ModelSerializer):
     attempts_count = serializers.SerializerMethodField()
+    has_passed = serializers.SerializerMethodField()
 
     class Meta:
         model = Quiz
         fields = ('id','title', 'description', 'category', 'difficulty', 'trainer_name',
-                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'validity_hours', 'questions','expiration_date','is_active', 'attempts_count')
+                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'validity_hours', 'questions','expiration_date','is_active', 'attempts_count', 'has_passed')
 
     def get_attempts_count(self, obj):
         request = self.context.get('request')
-        if request and request.user:
+        if request and request.user and request.user.is_authenticated:
             return obj.attempts.filter(user=request.user).count()
         return 0
+
+    def get_has_passed(self, obj):
+        request = self.context.get('request')
+        return _user_has_passed_quiz(getattr(request, 'user', None), obj)
 
     def to_representation(self, instance):
         # Only return active and non-expired quizzes
@@ -182,11 +196,16 @@ class QuizListSerializer(serializers.ModelSerializer):
 
 class QuizDetailSerializer(serializers.ModelSerializer):
     questions = StudentQuestionSerializer(many=True, read_only=True)
+    has_passed = serializers.SerializerMethodField()
 
     class Meta:
         model = Quiz
         fields = ('id', 'title', 'description', 'category', 'difficulty', 'trainer_name', 
-                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'questions')
+                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'has_passed', 'questions')
+
+    def get_has_passed(self, obj):
+        request = self.context.get('request')
+        return _user_has_passed_quiz(getattr(request, 'user', None), obj)
 
     def to_representation(self, instance):
         # Only return active and non-expired quizzes
@@ -266,6 +285,8 @@ class AttemptResultSerializer(serializers.ModelSerializer):
         fields = ('id', 'quiz', 'quiz_title', 'score', 'passed', 'attempt_date', 'remaining_attempts')
 
     def get_remaining_attempts(self, obj):
+        if obj.passed or _user_has_passed_quiz(obj.user, obj.quiz):
+            return 0
         total_attempts = Attempt.objects.filter(user=obj.user, quiz=obj.quiz).count()
         return max(0, obj.quiz.max_attempts - total_attempts)
 

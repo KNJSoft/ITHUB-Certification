@@ -49,6 +49,7 @@ export interface Quiz {
   created_at: string;
   questions_count?: number;
   attempts_count?: number;
+  has_passed?: boolean;
   certifications_count?: number;
   pass_rate?: number;
   questions?: Question[];
@@ -115,6 +116,7 @@ export interface AttemptSubmissionResult {
   correct_answers?: Record<string, string>;
   question_review?: QuestionReviewItem[];
   remaining_attempts: number;
+  already_passed?: boolean;
   certification_obtained?: boolean;
   points_earned?: number;
   total_points?: number;

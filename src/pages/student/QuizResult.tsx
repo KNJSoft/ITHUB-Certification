@@ -155,6 +155,7 @@ export const QuizResult: React.FC = () => {
 
   const { attempt, correct_answers, remaining_attempts } = result;
   const { score, passed, quiz_title } = attempt;
+  const alreadyPassed = Boolean(passed || result.already_passed);
   const totalQuestions = reviewItems.length || (correct_answers ? Object.keys(correct_answers).length : 0);
   const correctCount = reviewItems.filter((item) => item.is_correct).length;
   const precision = Math.round(score);
@@ -230,9 +231,11 @@ export const QuizResult: React.FC = () => {
           <p className="text-sm text-[#94a3b8] mt-2 max-w-md mx-auto leading-relaxed">
             {passed
               ? 'Félicitations, vous avez validé cette évaluation. Votre attestation officielle est prête au téléchargement.'
-              : remaining_attempts === 0
-                ? 'Vous avez utilisé toutes vos tentatives autorisées pour cette évaluation.'
-                : `Vous n'avez pas encore atteint le seuil requis. Il vous reste ${remaining_attempts} tentative(s).`}
+              : alreadyPassed
+                ? 'Vous avez déjà validé cette évaluation lors d’une autre tentative. Aucune nouvelle tentative n’est nécessaire.'
+                : remaining_attempts === 0
+                  ? 'Vous avez utilisé toutes vos tentatives autorisées pour cette évaluation.'
+                  : `Vous n'avez pas encore atteint le seuil requis. Il vous reste ${remaining_attempts} tentative(s).`}
           </p>
         </div>
 
@@ -284,7 +287,16 @@ export const QuizResult: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-3">
-              {remaining_attempts > 0 ? (
+              {alreadyPassed ? (
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/certifications')}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-[#2563eb] hover:bg-[#1d4ed8] text-white py-3 px-5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <Award size={16} />
+                  <span>Voir mon certificat</span>
+                </button>
+              ) : remaining_attempts > 0 ? (
                 <button
                   type="button"
                   onClick={() => navigate(`/app/quiz/${quizId}`)}

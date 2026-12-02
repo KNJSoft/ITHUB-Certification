@@ -1,3 +1,5 @@
+import logging
+import sys
 from io import BytesIO
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -6,6 +8,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import ImageReader
 from django.core.files.base import ContentFile
+
+logger = logging.getLogger(__name__)
+
 
 
 ASSETS_DIR = Path(__file__).resolve().parent / 'assets'
@@ -167,20 +172,76 @@ def _build_verification_url(certification) -> str:
     return f"{base_url}/verify/{certification.id}"
 
 
-def _generate_qr_image(url: str, box_size: int = 10) -> Image.Image | None:
+def _import_qrcode_module():
     try:
         import qrcode
+        return qrcode
     except ImportError:
+        pass
+
+    candidate_roots = [
+        Path.home() / '.virtualenvs',
+        Path(sys.prefix).parent,
+        Path(__file__).resolve().parent.parent / 'venv',
+        Path(__file__).resolve().parent.parent / '.venv',
+    ]
+    for root in candidate_roots:
+        if not root.exists():
+            continue
+        for site_dir in root.glob('**/site-packages'):
+            site_str = str(site_dir)
+            if site_str not in sys.path:
+                sys.path.append(site_str)
+            try:
+                import qrcode
+                return qrcode
+            except ImportError:
+                continue
+    return None
+
+
+def _render_qr_matrix(matrix: list[list[bool]], box_size: int = 10) -> Image.Image:
+    dim = len(matrix)
+    img_size = dim * box_size
+    qr_img = Image.new('RGBA', (img_size, img_size), (*WHITE_PRIMARY, 255))
+    draw = ImageDraw.Draw(qr_img)
+    fill = (*PANEL_DARK, 255)
+    for r, row in enumerate(matrix):
+        y0 = r * box_size
+        y1 = y0 + box_size - 1
+        for c, is_dark in enumerate(row):
+            if is_dark:
+                x0 = c * box_size
+                x1 = x0 + box_size - 1
+                draw.rectangle([x0, y0, x1, y1], fill=fill)
+    return qr_img
+
+
+def _generate_qr_image(url: str, box_size: int = 10) -> Image.Image | None:
+    qrcode = _import_qrcode_module()
+    if qrcode is not None:
+        try:
+            qr = qrcode.QRCode(
+                version=None,
+                error_correction=qrcode.constants.ERROR_CORRECT_M,
+                box_size=box_size,
+                border=2,
+            )
+            qr.add_data(url)
+            qr.make(fit=True)
+            matrix = qr.get_matrix()
+            return _render_qr_matrix(matrix, box_size=box_size)
+        except Exception:
+            logger.exception('Échec de génération du QR via le paquet qrcode, bascule sur le générateur de secours.')
+
+    try:
+        from .qr_fallback import build_qr_matrix
+        matrix = build_qr_matrix(url, border=2)
+        return _render_qr_matrix(matrix, box_size=box_size)
+    except Exception:
+        logger.exception('Échec de génération du QR de secours.')
         return None
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=box_size,
-        border=2,
-    )
-    qr.add_data(url)
-    qr.make(fit=True)
-    return qr.make_image(fill_color='#050a24', back_color='#f8fafc').convert('RGBA')
+
 
 
 def _draw_top_right_shapes_pil(canvas_img: Image.Image, right_x: int, top_y: int, size: int) -> None:
@@ -602,5 +663,5 @@ def generate_certification_files(certification):
         generate_certification_pdf(certification)
         return True
     except Exception as e:
-        print(f"Erreur lors de la génération des fichiers de certification: {e}")
+        logger.exception("Erreur lors de la génération des fichiers de certification %s: %s", certification.id, e)
         return False
