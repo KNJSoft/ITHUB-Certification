@@ -110,6 +110,7 @@ export const authService = {
     phone_number?: string;
     country?: string;
     country_code?: string;
+    country_confirmed?: boolean;
   }) => {
     try {
       const response = await api.patch('/auth/me/', data);

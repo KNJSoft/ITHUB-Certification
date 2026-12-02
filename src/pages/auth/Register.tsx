@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authService } from '../../api/services';
+import { CountrySelect } from '../../components/CountrySelect';
+import { detectUserCountry } from '../../utils/geolocation';
 import { User, Mail, Lock, Loader2, Code2, ArrowRight, AlertCircle } from 'lucide-react';
 import { useRateLimit } from '../../hooks/useRateLimit';
 
@@ -8,6 +10,10 @@ export const Register: React.FC = () => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [country, setCountry] = useState('');
+  const [countryCode, setCountryCode] = useState('');
+  const [userTouchedCountry, setUserTouchedCountry] = useState(false);
+  const [autoDetectedCountry, setAutoDetectedCountry] = useState(false);
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,6 +21,19 @@ export const Register: React.FC = () => {
 
   const navigate = useNavigate();
   const rateLimit = useRateLimit('register');
+
+  useEffect(() => {
+    let active = true;
+    detectUserCountry().then((detected) => {
+      if (!active || !detected || userTouchedCountry) return;
+      setCountry((prev) => prev || detected.name);
+      setCountryCode((prev) => prev || detected.code);
+      setAutoDetectedCountry(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userTouchedCountry]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,6 +50,8 @@ export const Register: React.FC = () => {
         email,
         first_name: firstName,
         last_name: lastName,
+        country: country || undefined,
+        country_code: countryCode || undefined,
         password,
         password_confirm: passwordConfirm,
       });
@@ -140,6 +161,29 @@ export const Register: React.FC = () => {
                   required
                 />
               </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="register-country" className="block text-xs font-medium text-[#94a3b8]">
+                  Pays
+                </label>
+                {autoDetectedCountry && (
+                  <span className="text-[11px] text-[#60a5fa]">Détecté automatiquement</span>
+                )}
+              </div>
+              <CountrySelect
+                id="register-country"
+                value={country}
+                countryCode={countryCode}
+                placeholder="Sélectionner votre pays (optionnel)"
+                onChange={(name, code) => {
+                  setUserTouchedCountry(true);
+                  setAutoDetectedCountry(false);
+                  setCountry(name);
+                  setCountryCode(code);
+                }}
+              />
             </div>
 
             <div>

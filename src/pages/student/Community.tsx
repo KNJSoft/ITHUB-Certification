@@ -6,6 +6,8 @@ import { UserAvatar } from '../../components/UserAvatar';
 import { BadgeIcon } from '../../components/BadgeIcon';
 import { DonutProgressChart, HorizontalBarChart } from '../../components/charts/StatsCharts';
 import { formatBadgeRule, formatPollCountdown } from '../../utils/communityStats';
+import { formatCountryDisplay } from '../../utils/countries';
+import { AnimatedBubbles } from '../../components/AnimatedBubbles';
 import {
   Trophy,
   Globe2,
@@ -126,7 +128,8 @@ export const Community: React.FC = () => {
 
   const displayedEntries = useMemo(() => {
     if (!leaderboard) return [];
-    return scope === 'global' ? leaderboard.global_leaderboard : leaderboard.country_leaderboard;
+    const list = scope === 'global' ? leaderboard.global_leaderboard : leaderboard.country_leaderboard;
+    return Array.isArray(list) ? list : [];
   }, [leaderboard, scope]);
 
   const topThree = useMemo(() => displayedEntries.slice(0, 3), [displayedEntries]);
@@ -176,47 +179,50 @@ export const Community: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#38bdf8] mb-2">
-            <Sparkles size={14} />
-            <span>Communauté IT HUB</span>
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0284c7]/30 via-[#172554]/65 to-[#0b1222] border border-[#38bdf8]/35 p-6 sm:p-8 shadow-xl shadow-[#020617]/35">
+        <AnimatedBubbles variant="hero" accent="cyan" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div>
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#38bdf8] mb-2">
+              <Sparkles size={14} />
+              <span>Communauté IT HUB</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              Classement, Badges & Votes de Thèmes
+            </h1>
+            <p className="text-[#cbd5e1] text-sm mt-1">
+              Cumulez des points à chaque session, débloquez des badges et élisez les prochains sujets Meet.
+            </p>
           </div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">
-            Classement, Badges & Votes de Thèmes
-          </h1>
-          <p className="text-[#94a3b8] text-sm mt-1">
-            Cumulez des points à chaque session, débloquez des badges et élisez les prochains sujets Meet.
-          </p>
-        </div>
 
-        <div className="inline-flex items-center p-1 bg-[#1e293b] border border-[#334155] rounded-xl self-start">
-          {(
-            [
-              { id: 'leaderboard', label: 'Classement', icon: Trophy },
-              { id: 'badges', label: `Badges (${me?.unlocked_badges_count ?? 0})`, icon: Award },
-              { id: 'polls', label: `Votes (${openPollsCount})`, icon: Vote },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all',
-                  active
-                    ? 'bg-[#2563eb] text-white shadow-sm'
-                    : 'text-[#94a3b8] hover:text-white',
-                )}
-              >
-                <Icon size={14} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+          <div className="inline-flex items-center p-1 bg-[#0b1222]/85 border border-[#334155] rounded-xl self-start">
+            {(
+              [
+                { id: 'leaderboard', label: 'Classement', icon: Trophy },
+                { id: 'badges', label: `Badges (${me?.unlocked_badges_count ?? 0})`, icon: Award },
+                { id: 'polls', label: `Votes (${openPollsCount})`, icon: Vote },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all',
+                    active
+                      ? 'bg-[#2563eb] text-white shadow-sm'
+                      : 'text-[#94a3b8] hover:text-white',
+                  )}
+                >
+                  <Icon size={14} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -255,53 +261,57 @@ export const Community: React.FC = () => {
 
       {/* Personal KPI strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Vos statistiques communautaires">
-        <div className="bg-[#1e293b]/80 border border-[#334155] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 rounded-2xl p-5">
+          <AnimatedBubbles variant="subtle" accent="amber" />
+          <div className="relative flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
             <span>Points cumulés</span>
             <Flame size={16} className="text-amber-400" />
           </div>
-          <p className="text-3xl font-black text-white tabular-nums">{me?.points ?? 0}</p>
-          <p className="text-[11px] text-[#38bdf8] font-medium mt-1">
+          <p className="relative text-3xl font-black text-white tabular-nums">{me?.points ?? 0}</p>
+          <p className="relative text-[11px] text-[#38bdf8] font-medium mt-1">
             Quiz, avis & participation
           </p>
         </div>
 
-        <div className="bg-[#1e293b]/80 border border-[#334155] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 rounded-2xl p-5">
+          <AnimatedBubbles variant="subtle" accent="cyan" />
+          <div className="relative flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
             <span>Rang mondial</span>
             <Globe2 size={16} className="text-[#38bdf8]" />
           </div>
-          <p className="text-3xl font-black text-white tabular-nums">
+          <p className="relative text-3xl font-black text-white tabular-nums">
             {me?.global_rank ? `#${me.global_rank}` : '—'}
           </p>
-          <p className="text-[11px] text-[#94a3b8] mt-1">
+          <p className="relative text-[11px] text-[#94a3b8] mt-1">
             sur {me?.total_students ?? 0} étudiants
           </p>
         </div>
 
-        <div className="bg-[#1e293b]/80 border border-[#334155] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 rounded-2xl p-5">
+          <AnimatedBubbles variant="subtle" accent="emerald" />
+          <div className="relative flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
             <span>Rang ({me?.country || 'Pays'})</span>
             <MapPin size={16} className="text-emerald-400" />
           </div>
-          <p className="text-3xl font-black text-white tabular-nums">
+          <p className="relative text-3xl font-black text-white tabular-nums">
             {me?.country_rank ? `#${me.country_rank}` : '—'}
           </p>
-          <p className="text-[11px] text-[#94a3b8] mt-1">
-            {me?.country || 'Ajoutez votre pays dans Profil'}
+          <p className="relative text-[11px] text-[#94a3b8] mt-1">
+            {me?.country ? formatCountryDisplay(me.country, user?.country_code) : 'Ajoutez votre pays dans Profil'}
           </p>
         </div>
 
-        <div className="bg-[#1e293b]/80 border border-[#334155] rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 rounded-2xl p-5">
+          <AnimatedBubbles variant="subtle" accent="blue" />
+          <div className="relative flex items-center justify-between text-xs font-semibold text-[#94a3b8] mb-2">
             <span>Badges obtenus</span>
             <Award size={16} className="text-[#60a5fa]" />
           </div>
-          <p className="text-3xl font-black text-white tabular-nums">
+          <p className="relative text-3xl font-black text-white tabular-nums">
             {me?.unlocked_badges_count ?? 0}
             <span className="text-base font-bold text-[#64748b]">/{me?.total_badges_count ?? 0}</span>
           </p>
-          <p className="text-[11px] text-[#94a3b8] mt-1">{badgesCompletionPct}% complétés</p>
+          <p className="relative text-[11px] text-[#94a3b8] mt-1">{badgesCompletionPct}% complétés</p>
         </div>
       </section>
 
@@ -376,31 +386,32 @@ export const Community: React.FC = () => {
                     <div
                       key={entry.id}
                       className={cn(
-                        'rounded-2xl border p-5 flex flex-col items-center text-center relative',
+                        'rounded-2xl border p-5 flex flex-col items-center text-center relative overflow-hidden',
                         medalColors[index] || 'border-[#334155] bg-[#1e293b]',
                         entry.id === me?.id && 'ring-2 ring-[#38bdf8]',
                       )}
                     >
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#0f172a] border border-[#334155] text-[11px] font-black text-amber-300 mb-3">
+                      <AnimatedBubbles variant="subtle" accent={index === 0 ? 'amber' : 'blue'} />
+                      <span className="relative px-2.5 py-0.5 rounded-full bg-[#0f172a] border border-[#334155] text-[11px] font-black text-amber-300 mb-3">
                         #{entry.rank}
                       </span>
                       <UserAvatar
                         name={entry.name}
                         profileImageUrl={entry.profile_image_url}
                         initials={getInitials(entry.name)}
-                        className="w-14 h-14 rounded-2xl object-cover border border-[#334155] mb-3"
-                        fallbackClassName="w-14 h-14 rounded-2xl bg-[#2563eb] text-white font-black text-base flex items-center justify-center mb-3 shrink-0"
+                        className="relative w-14 h-14 rounded-2xl object-cover border border-[#334155] mb-3"
+                        fallbackClassName="relative w-14 h-14 rounded-2xl bg-[#2563eb] text-white font-black text-base flex items-center justify-center mb-3 shrink-0"
                       />
-                      <p className="text-sm font-bold text-white truncate max-w-full">
+                      <p className="relative text-sm font-bold text-white truncate max-w-full">
                         {entry.name}
                       </p>
-                      <p className="text-[11px] text-[#94a3b8] mb-2">
-                        {entry.country || 'Communauté IT HUB'}
+                      <p className="relative text-[11px] text-[#94a3b8] mb-2">
+                        {entry.country ? formatCountryDisplay(entry.country, null) : 'Communauté IT HUB'}
                       </p>
-                      <div className="px-3 py-1 rounded-full bg-[#2563eb]/20 border border-[#2563eb]/40 text-xs font-black text-[#38bdf8] tabular-nums">
+                      <div className="relative px-3 py-1 rounded-full bg-[#2563eb]/20 border border-[#2563eb]/40 text-xs font-black text-[#38bdf8] tabular-nums">
                         {entry.points} pts
                       </div>
-                      <p className="text-[11px] text-[#94a3b8] mt-2">
+                      <p className="relative text-[11px] text-[#94a3b8] mt-2">
                         {entry.badges_count} badge{entry.badges_count > 1 ? 's' : ''} · {entry.certifications_count} certif.
                       </p>
                     </div>
@@ -488,7 +499,7 @@ export const Community: React.FC = () => {
                               </div>
                             </td>
                             <td className="px-4 py-3.5 text-xs text-[#94a3b8] hidden sm:table-cell">
-                              {entry.country || '—'}
+                              {entry.country ? formatCountryDisplay(entry.country, null) : '—'}
                             </td>
                             <td className="px-4 py-3.5 text-center font-mono font-bold text-[#cbd5e1]">
                               {entry.badges_count}

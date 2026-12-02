@@ -61,6 +61,39 @@ from .utils import (
 from .permissions import IsAdmin, IsStudent, IsOwnerOrAdmin, IsAdminOrReadOnly, IsStudentOrAdmin
 
 
+def _extract_client_ip(request):
+    for header in ('HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'):
+        value = request.META.get(header)
+        if value:
+            if header == 'HTTP_X_FORWARDED_FOR':
+                value = value.split(',')[0].strip()
+            if value:
+                return value
+    return None
+
+
+def _detect_geoip_country(request):
+    """Détecte le pays via GeoLite2 si la base locale est présente, sans jamais bloquer l'auth."""
+    import os
+    ip_address = _extract_client_ip(request)
+    if not ip_address or ip_address in ('127.0.0.1', '::1', '0.0.0.0'):
+        return None, None
+    try:
+        import geoip2.database
+        geoip_db_path = os.path.join(settings.BASE_DIR, 'main', 'geoip', 'GeoLite2-City.mmdb')
+        if not os.path.exists(geoip_db_path):
+            return None, None
+        with geoip2.database.Reader(geoip_db_path) as reader:
+            response = reader.city(ip_address)
+            country_name = response.country.names.get('fr') or response.country.name
+            country_code = response.country.iso_code
+            if country_name:
+                return country_name[:100], (country_code or '')[:5] or None
+    except Exception:
+        return None, None
+    return None, None
+
+
 # --- Authentication Views ---
 @extend_schema(
     tags=['Authentication'],
@@ -76,7 +109,13 @@ class RegisterView(APIView):
         serializer = UserRegistrationSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
-            
+
+            if not user.country:
+                detected_country, detected_code = _detect_geoip_country(request)
+                if detected_country:
+                    user.country = detected_country
+                    user.country_code = detected_code
+
             # Générer un code de vérification
             verification_code = get_random_string(6, allowed_chars='0123456789')
             user.verification_code = verification_code
@@ -326,6 +365,12 @@ class LoginView(APIView):
         #     }, status=status.HTTP_200_OK)
         if serializer.is_valid() and serializer.validated_data['user'].is_verified:
             user = serializer.validated_data['user']
+            if user.role == 'student' and not user.country and not user.country_confirmed:
+                detected_country, detected_code = _detect_geoip_country(request)
+                if detected_country:
+                    user.country = detected_country
+                    user.country_code = detected_code
+                    user.save(update_fields=['country', 'country_code'])
             ensure_user_points_synced(user)
             user.refresh_from_db()
 

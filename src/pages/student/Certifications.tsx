@@ -16,7 +16,9 @@ import {
   X,
   ExternalLink,
   Loader2,
+  Sparkles,
 } from 'lucide-react';
+import { AnimatedBubbles } from '../../components/AnimatedBubbles';
 
 export const Certifications: React.FC = () => {
   const [certs, setCerts] = useState<Certification[]>([]);
@@ -184,35 +186,42 @@ export const Certifications: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#1e293b]">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc] text-balance">
-            Mes certifications
-          </h1>
-          <p className="text-sm sm:text-base text-[#94a3b8] mt-1">
-            Retrouvez, prévisualisez et partagez vos attestations officielles délivrées par IT HUB.
-          </p>
-        </div>
-
-        {certs.length > 0 && (
-          <div className="flex items-center gap-3 self-start sm:self-auto">
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
-              <label htmlFor="cert-search" className="sr-only">Rechercher une certification</label>
-              <input
-                id="cert-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher..."
-                className="w-48 sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
-              />
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d4ed8]/30 via-[#172554]/60 to-[#0b1222] border border-[#3b82f6]/35 p-6 sm:p-8 shadow-xl shadow-[#020617]/35">
+        <AnimatedBubbles variant="hero" accent="blue" />
+        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-5">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#93c5fd]">
+              <Sparkles size={14} className="text-[#38bdf8]" />
+              <span>Attestations vérifiables</span>
             </div>
-            <span className="text-xs font-mono tabular-nums text-[#94a3b8] whitespace-nowrap shrink-0">
-              {certs.length} {certs.length > 1 ? 'titres' : 'titre'}
-            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f8fafc] text-balance">
+              Mes certifications
+            </h1>
+            <p className="text-sm sm:text-base text-[#cbd5e1]">
+              Retrouvez, prévisualisez et partagez vos attestations officielles délivrées par IT HUB.
+            </p>
           </div>
-        )}
+
+          {certs.length > 0 && (
+            <div className="flex items-center gap-3 self-start sm:self-auto">
+              <div className="relative">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
+                <label htmlFor="cert-search" className="sr-only">Rechercher une certification</label>
+                <input
+                  id="cert-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher..."
+                  className="w-48 sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222]/90 border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
+                />
+              </div>
+              <span className="text-xs font-mono tabular-nums text-[#93c5fd] whitespace-nowrap shrink-0">
+                {certs.length} {certs.length > 1 ? 'titres' : 'titre'}
+              </span>
+            </div>
+          )}
+        </div>
       </header>
 
       {downloadError && (
@@ -261,20 +270,21 @@ export const Certifications: React.FC = () => {
             return (
               <article
                 key={cert.id}
-                className="bg-[#1e293b]/70 border border-[#334155]/80 hover:border-[#2563eb]/60 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors duration-150"
+                className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 hover:border-[#3b82f6]/65 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all duration-200 hover:-translate-y-0.5 shadow-lg shadow-[#020617]/30"
               >
-                <div className="flex items-start gap-4 sm:gap-5">
+                <AnimatedBubbles variant="card" accent="blue" />
+                <div className="relative flex items-start gap-4 sm:gap-5">
                   <div
                     aria-hidden="true"
-                    className="w-16 h-20 rounded-xl bg-gradient-to-br from-[#0b1222] via-[#1e40af] to-[#2563eb] border border-[#3b82f6]/30 flex flex-col items-center justify-center shrink-0 relative overflow-hidden"
+                    className="w-16 h-20 rounded-xl bg-gradient-to-br from-[#0b1222] via-[#1e40af] to-[#2563eb] border border-[#3b82f6]/35 flex flex-col items-center justify-center shrink-0 relative overflow-hidden shadow-md"
                   >
                     <Award size={26} className="text-[#f8fafc]" />
-                    <span className="mt-1.5 w-8 h-0.5 bg-[#18c7b8] rounded-full" />
+                    <span className="mt-1.5 w-8 h-0.5 bg-[#38bdf8] rounded-full" />
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 text-xs text-[#94a3b8]">
-                      <span className="font-medium text-[#60a5fa]">IT HUB</span>
+                      <span className="font-semibold text-[#60a5fa]">IT HUB</span>
                       <span aria-hidden="true">·</span>
                       <span>Attestation officielle</span>
                     </div>
@@ -284,13 +294,13 @@ export const Certifications: React.FC = () => {
                     </h2>
 
                     <p className="inline-flex items-center gap-1.5 text-xs text-[#94a3b8] font-mono tabular-nums pt-0.5">
-                      <Calendar size={13} className="text-[#64748b]" />
+                      <Calendar size={13} className="text-[#60a5fa]" />
                       <span>Délivrée le {formattedDate}</span>
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-2.5 pt-4 border-t border-[#334155]/60">
+                <div className="relative space-y-2.5 pt-4 border-t border-[#334155]/60">
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"

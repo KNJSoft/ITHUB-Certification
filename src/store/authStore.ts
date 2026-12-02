@@ -12,6 +12,7 @@ interface User {
   phone_number?: string;
   country?: string;
   country_code?: string;
+  country_confirmed?: boolean;
   points?: number;
   badges_count?: number;
   created_at: string;

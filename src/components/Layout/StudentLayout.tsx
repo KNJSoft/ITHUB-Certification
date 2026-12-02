@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../api/services';
 import { UserAvatar } from '../UserAvatar';
+import { CountryOnboardingModal } from '../CountryOnboardingModal';
 import { LayoutDashboard, Award, User, LogOut, Code2, Menu, X, Trophy, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AnimatePresence, motion } from 'motion/react';
@@ -206,6 +207,8 @@ export const StudentLayout: React.FC = () => {
           </div>
         </main>
       </div>
+
+      <CountryOnboardingModal />
     </div>
   );
 };

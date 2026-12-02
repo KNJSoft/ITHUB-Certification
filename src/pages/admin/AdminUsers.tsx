@@ -3,6 +3,7 @@ import { adminService } from '../../api/services';
 import { UserListItem } from '../../api/types';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { UserAvatar } from '../../components/UserAvatar';
+import { CountrySelect } from '../../components/CountrySelect';
 import { downloadCsv, filterUsersList } from '../../utils/adminExport';
 import {
   Search,
@@ -595,13 +596,15 @@ export const AdminUsers: React.FC = () => {
                   <label htmlFor="user-country" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
                     Pays
                   </label>
-                  <input
+                  <CountrySelect
                     id="user-country"
-                    type="text"
-                    placeholder="Bénin"
-                    className="w-full bg-[#0f172a] border border-[#7c3aed20] px-4 py-3 rounded-xl text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm"
+                    variant="admin"
                     value={newUser.country}
-                    onChange={(e) => setNewUser({ ...newUser, country: e.target.value })}
+                    countryCode={newUser.country_code}
+                    onChange={(name, code) =>
+                      setNewUser({ ...newUser, country: name, country_code: code })
+                    }
+                    className="py-3 bg-[#0f172a] font-semibold"
                   />
                 </div>
               </div>

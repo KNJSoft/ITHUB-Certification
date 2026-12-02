@@ -3,6 +3,7 @@ import { User, Mail, Shield, Camera, Award, Phone, Globe, Edit, Save, X, Lock } 
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../api/services';
 import { UserAvatar } from '../../components/UserAvatar';
+import { CountrySelect } from '../../components/CountrySelect';
 
 export const AdminProfile: React.FC = () => {
   const { user, updateUser } = useAuthStore();
@@ -265,16 +266,16 @@ export const AdminProfile: React.FC = () => {
                   <label htmlFor="admin-country" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
                     Pays
                   </label>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl">
-                    <Globe size={15} className="text-[#a78bfa]" />
-                    <input
-                      id="admin-country"
-                      type="text"
-                      value={profileForm.country}
-                      onChange={(e) => setProfileForm({ ...profileForm, country: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm w-full focus:outline-none"
-                    />
-                  </div>
+                  <CountrySelect
+                    id="admin-country"
+                    variant="admin"
+                    value={profileForm.country}
+                    countryCode={profileForm.country_code}
+                    onChange={(name, code) =>
+                      setProfileForm({ ...profileForm, country: name, country_code: code })
+                    }
+                    className="py-3.5 bg-[#0f172a] font-bold"
+                  />
                 </div>
                 <div className="md:col-span-2 flex gap-3 mt-2">
                   <button

@@ -43,10 +43,15 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
             raise serializers.ValidationError("Les mots de passe ne correspondent pas.")
+        if 'country' in attrs and isinstance(attrs['country'], str):
+            attrs['country'] = attrs['country'].strip() or None
+        if 'country_code' in attrs and isinstance(attrs['country_code'], str):
+            attrs['country_code'] = attrs['country_code'].strip().upper()[:5] or None
         return attrs
 
     def create(self, validated_data):
         validated_data.pop('password_confirm')
+        validated_data['country_confirmed'] = False
         user = User.objects.create_user(**validated_data)
         return user
 
@@ -54,7 +59,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 class UserUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('email', 'first_name', 'last_name', 'phone_number', 'country', 'country_code', 'role', 'is_verified', 'is_active')
+        fields = ('email', 'first_name', 'last_name', 'phone_number', 'country', 'country_code', 'country_confirmed', 'role', 'is_verified', 'is_active')
 
 
 class UserLoginSerializer(serializers.Serializer):
@@ -91,12 +96,20 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'phone_number',
             'country',
             'country_code',
+            'country_confirmed',
             'role',
             'points',
             'badges_count',
             'created_at',
         )
         read_only_fields = ('id', 'email', 'role', 'points', 'badges_count', 'created_at')
+
+    def validate(self, attrs):
+        if 'country' in attrs and isinstance(attrs['country'], str):
+            attrs['country'] = attrs['country'].strip() or None
+        if 'country_code' in attrs and isinstance(attrs['country_code'], str):
+            attrs['country_code'] = attrs['country_code'].strip().upper()[:5] or None
+        return attrs
 
     def get_profile_image_url(self, obj):
         return _build_media_url(obj.profile_image, self.context.get('request'))
@@ -308,6 +321,7 @@ class UserListSerializer(serializers.ModelSerializer):
             'phone_number',
             'country',
             'country_code',
+            'country_confirmed',
             'role',
             'points',
             'badges_count',

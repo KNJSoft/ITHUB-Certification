@@ -61,6 +61,7 @@ class User(AbstractUser):
     phone_number = models.CharField(max_length=20, blank=True, null=True, help_text="Numéro de téléphone")
     country = models.CharField(max_length=100, blank=True, null=True, help_text="Pays de résidence")
     country_code = models.CharField(max_length=5, blank=True, null=True, help_text="Code pays (ex: FR, US, etc.)")
+    country_confirmed = models.BooleanField(default=False, help_text="Pays confirmé par l'utilisateur lors de sa première connexion")
     points = models.PositiveIntegerField(default=0, help_text="Points cumulés par l'utilisateur")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
