@@ -419,6 +419,15 @@ export const adminService = {
     }
   },
 
+  syncPointsAndBadges: async () => {
+    try {
+      const response = await api.post('/admin/badges/sync-points/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la synchronisation des points');
+    }
+  },
+
   getThemePolls: async () => {
     try {
       const response = await api.get('/admin/theme-polls/');

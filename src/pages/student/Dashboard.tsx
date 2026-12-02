@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { quizService, studentService } from '../../api/services';
+import { useAuthStore } from '../../store/authStore';
 import { AttemptHistoryItem, Certification, Quiz } from '../../api/types';
 import { Play, Search, BookOpen, Award, ArrowUpRight, History, CheckCircle2, XCircle, Trophy, Vote, TrendingUp, Clock } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -33,6 +34,7 @@ export const Dashboard: React.FC = () => {
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<QuizFilterMode>('all');
+  const { updateUser } = useAuthStore();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -50,7 +52,15 @@ export const Dashboard: React.FC = () => {
         setQuizzes(normalizeApiList<Quiz>(quizzesData));
         setCertifications(normalizeApiList<Certification>(certsData));
         setAttempts(normalizeApiList<AttemptHistoryItem>(attemptsData));
-        if (lbData) setLeaderboard(lbData);
+        if (lbData) {
+          setLeaderboard(lbData);
+          if (lbData.me) {
+            updateUser({
+              points: lbData.me.points,
+              badges_count: lbData.me.unlocked_badges_count,
+            });
+          }
+        }
         setPolls(Array.isArray(pollsData) ? pollsData : []);
       } catch (err: any) {
         if (!active) return;
@@ -86,6 +96,12 @@ export const Dashboard: React.FC = () => {
       const res = await studentService.voteThemePoll(pollId, optionId);
       if (res?.poll) {
         setPolls((prev) => prev.map((p) => (p.id === pollId ? res.poll : p)));
+      }
+      if (typeof res?.total_points === 'number') {
+        updateUser({ points: res.total_points });
+        setLeaderboard((prev) =>
+          prev?.me ? { ...prev, me: { ...prev.me, points: res.total_points } } : prev,
+        );
       }
     } catch {
       // Keep UI interactive even on error; full error feedback is on Community page

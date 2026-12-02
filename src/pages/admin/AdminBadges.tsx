@@ -5,7 +5,7 @@ import { BADGE_ICON_OPTIONS, BadgeIcon } from '../../components/BadgeIcon';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { HorizontalBarChart } from '../../components/charts/StatsCharts';
 import { BADGE_CRITERIA_LABELS, formatBadgeRule } from '../../utils/communityStats';
-import { Award, Edit2, Plus, Trash2, Users, Sparkles, X, CheckCircle2 } from 'lucide-react';
+import { Award, Edit2, Plus, Trash2, Users, Sparkles, X, CheckCircle2, RefreshCw } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 const BADGE_COLOR_SWATCHES = [
@@ -55,6 +55,7 @@ export const AdminBadges: React.FC = () => {
   const [badgeToDelete, setBadgeToDelete] = useState<BadgeItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [syncingPoints, setSyncingPoints] = useState(false);
 
   const loadBadges = async () => {
     const data = await adminService.getBadges();
@@ -157,6 +158,24 @@ export const AdminBadges: React.FC = () => {
     }
   };
 
+  const handleSyncPoints = async () => {
+    setSyncingPoints(true);
+    setError('');
+    setFeedback('');
+    try {
+      const res = await adminService.syncPointsAndBadges();
+      await loadBadges();
+      setFeedback(
+        res?.message ||
+          `Synchronisation terminée : +${res?.points_added ?? 0} pts attribués sur ${res?.students_updated ?? 0} compte(s).`,
+      );
+    } catch (err: any) {
+      setError(err.message || 'Erreur lors de la synchronisation des points');
+    } finally {
+      setSyncingPoints(false);
+    }
+  };
+
   const statsSummary = useMemo(() => {
     const activeCount = badges.filter((b) => b.is_active !== false).length;
     const totalUnlocks = badges.reduce((acc, b) => acc + (b.unlocked_count || 0), 0);
@@ -202,14 +221,26 @@ export const AdminBadges: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-[#7c3aed]/25 transition-all active:scale-95"
-        >
-          <Plus size={16} />
-          <span>Ajouter un Badge</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            disabled={syncingPoints}
+            onClick={handleSyncPoints}
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#0a0f1d] hover:bg-[#7c3aed]/15 text-[#c4b5fd] border border-[#7c3aed45] rounded-xl font-black text-xs uppercase tracking-widest transition-all active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw size={15} className={syncingPoints ? 'animate-spin' : ''} />
+            <span>{syncingPoints ? 'Synchronisation...' : 'Synchroniser anciens comptes'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-[#7c3aed]/25 transition-all active:scale-95"
+          >
+            <Plus size={16} />
+            <span>Ajouter un Badge</span>
+          </button>
+        </div>
       </header>
 
       {error && (

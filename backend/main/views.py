@@ -48,8 +48,10 @@ from .gamification import (
     award_points,
     compute_user_metrics,
     ensure_default_badges,
+    ensure_user_points_synced,
     evaluate_and_unlock_badges,
     process_quiz_attempt_rewards,
+    sync_all_students_retroactive_rewards,
 )
 from .utils import (
     generate_certification_files,
@@ -324,6 +326,8 @@ class LoginView(APIView):
         #     }, status=status.HTTP_200_OK)
         if serializer.is_valid() and serializer.validated_data['user'].is_verified:
             user = serializer.validated_data['user']
+            ensure_user_points_synced(user)
+            user.refresh_from_db()
 
             refresh = RefreshToken.for_user(user)
             return Response({
@@ -383,6 +387,8 @@ class ProfileView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     
     def get(self, request):
+        ensure_user_points_synced(request.user)
+        request.user.refresh_from_db()
         serializer = UserProfileSerializer(request.user, context={'request': request})
         return Response(serializer.data)
     
@@ -1602,6 +1608,10 @@ def _serialize_leaderboard_user(user_obj, rank: int, request):
 @permission_classes([IsStudentOrAdmin])
 def leaderboard_view(request):
     ensure_default_badges()
+    ensure_user_points_synced(request.user)
+    sync_all_students_retroactive_rewards(only_missing=True)
+    evaluate_and_unlock_badges(request.user)
+    request.user.refresh_from_db()
     selected_country = (request.query_params.get('country') or '').strip()
 
     students_qs = (
@@ -1683,7 +1693,6 @@ def leaderboard_view(request):
             None,
         )
 
-    evaluate_and_unlock_badges(request.user)
     metrics = compute_user_metrics(request.user)
     unlocked_map = {
         str(ub.badge_id): ub.unlocked_at.isoformat()
@@ -1747,7 +1756,9 @@ def leaderboard_view(request):
 @permission_classes([IsStudentOrAdmin])
 def student_badges_view(request):
     ensure_default_badges()
+    ensure_user_points_synced(request.user)
     evaluate_and_unlock_badges(request.user)
+    request.user.refresh_from_db()
     metrics = compute_user_metrics(request.user)
     unlocked_map = {
         str(ub.badge_id): ub.unlocked_at.isoformat()
@@ -1970,6 +1981,19 @@ class AdminBadgeDetailView(APIView):
             return Response({'error': 'Badge introuvable'}, status=status.HTTP_404_NOT_FOUND)
         badge.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdmin])
+def admin_sync_points_and_badges(request):
+    summary = sync_all_students_retroactive_rewards(only_missing=False)
+    return Response({
+        'message': (
+            f"Synchronisation terminée : {summary['points_added']} pts attribués "
+            f"sur {summary['students_updated']} compte(s) étudiant(s)."
+        ),
+        **summary,
+    })
 
 
 # --- Admin Theme Polls CRUD ---

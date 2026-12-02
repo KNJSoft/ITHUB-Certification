@@ -8,7 +8,7 @@ from .views import (
     admin_stats, recent_activity, security_data, admin_device_revoke, UserListView, UserCreateView, UserUpdateView, UserDeleteView,
     QuizAdminListView, QuizAdminCreateView, QuizAdminDetailView, admin_quiz_toggle, admin_quiz_duplicate, admin_quiz_results,
     AdminSettingsView,
-    AdminBadgeListCreateView, AdminBadgeDetailView,
+    AdminBadgeListCreateView, AdminBadgeDetailView, admin_sync_points_and_badges,
     AdminThemePollListCreateView, AdminThemePollDetailView, admin_feedback_list,
 )
 
@@ -51,6 +51,7 @@ urlpatterns = [
     path('admin/security/devices/<uuid:device_id>/revoke/', admin_device_revoke, name='admin_device_revoke'),
     path('admin/settings/', AdminSettingsView.as_view(), name='admin_settings'),
     path('admin/badges/', AdminBadgeListCreateView.as_view(), name='admin_badges'),
+    path('admin/badges/sync-points/', admin_sync_points_and_badges, name='admin_sync_points_and_badges'),
     path('admin/badges/<uuid:badge_id>/', AdminBadgeDetailView.as_view(), name='admin_badge_detail'),
     path('admin/theme-polls/', AdminThemePollListCreateView.as_view(), name='admin_theme_polls'),
     path('admin/theme-polls/<uuid:poll_id>/', AdminThemePollDetailView.as_view(), name='admin_theme_poll_detail'),
