@@ -32,11 +32,15 @@ import { Register } from './pages/auth/Register';
 import { VerifyEmail } from './pages/auth/VerifyEmail';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
+import { VerifyCertificate } from './pages/public/VerifyCertificate';
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Public Certificate Verification */}
+        <Route path="/verify/:id" element={<VerifyCertificate />} />
+
         {/* Auth Routes */}
         <Route path="/app/login" element={<Login />} />
         <Route path="/app/register" element={<Register />} />
@@ -59,6 +63,7 @@ export default function App() {
           <Route path="quizzes" element={<StudentDashboard />} />
           <Route path="quiz/:id" element={<QuizPage />} />
           <Route path="quiz/:id/result" element={<QuizResult />} />
+          <Route path="attempts/:attemptId" element={<QuizResult />} />
           <Route path="certifications" element={<Certifications />} />
           <Route path="profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />

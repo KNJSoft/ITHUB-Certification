@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
-from .models import User, Quiz, Question, Option, Attempt, Certification
+from .models import User, Quiz, Question, Option, Attempt, Certification, PlatformSettings
 
 
 # --- User Serializers ---
@@ -65,6 +65,18 @@ class UserProfileSerializer(serializers.ModelSerializer):
             return obj.profile_image.url
         return None
 
+    def validate_profile_image(self, image):
+        if not image:
+            return image
+        max_bytes = 2 * 1024 * 1024
+        if image.size > max_bytes:
+            raise serializers.ValidationError("L'image de profil ne doit pas dépasser 2 Mo.")
+        content_type = getattr(image, 'content_type', '') or ''
+        allowed_types = {'image/jpeg', 'image/jpg', 'image/png', 'image/webp'}
+        if content_type and content_type.lower() not in allowed_types:
+            raise serializers.ValidationError('Format accepté : JPEG, PNG ou WEBP.')
+        return image
+
 
 # --- Quiz Serializers ---
 class OptionSerializer(serializers.ModelSerializer):
@@ -73,8 +85,22 @@ class OptionSerializer(serializers.ModelSerializer):
         fields = ('id', 'text', 'is_correct')
 
 
+class StudentOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Option
+        fields = ('id', 'text')
+
+
 class QuestionSerializer(serializers.ModelSerializer):
     options = OptionSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Question
+        fields = ('id', 'text', 'order', 'options')
+
+
+class StudentQuestionSerializer(serializers.ModelSerializer):
+    options = StudentOptionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Question
@@ -103,7 +129,7 @@ class QuizListSerializer(serializers.ModelSerializer):
 
 
 class QuizDetailSerializer(serializers.ModelSerializer):
-    questions = QuestionSerializer(many=True, read_only=True)
+    questions = StudentQuestionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Quiz
@@ -192,6 +218,30 @@ class AttemptResultSerializer(serializers.ModelSerializer):
         return max(0, obj.quiz.max_attempts - total_attempts)
 
 
+class AttemptHistorySerializer(serializers.ModelSerializer):
+    quiz_title = serializers.CharField(source='quiz.title', read_only=True)
+    quiz_category = serializers.CharField(source='quiz.category', read_only=True)
+    min_score_percentage = serializers.IntegerField(source='quiz.min_score_percentage', read_only=True)
+    questions_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Attempt
+        fields = (
+            'id',
+            'quiz',
+            'quiz_title',
+            'quiz_category',
+            'score',
+            'passed',
+            'attempt_date',
+            'min_score_percentage',
+            'questions_count',
+        )
+
+    def get_questions_count(self, obj):
+        return obj.quiz.questions.count()
+
+
 # --- Certification Serializers ---
 class CertificationSerializer(serializers.ModelSerializer):
     quiz_title = serializers.CharField(source='quiz.title', read_only=True)
@@ -225,19 +275,32 @@ class UserListSerializer(serializers.ModelSerializer):
 class QuizAdminSerializer(serializers.ModelSerializer):
     questions_count = serializers.SerializerMethodField()
     attempts_count = serializers.SerializerMethodField()
+    certifications_count = serializers.SerializerMethodField()
+    pass_rate = serializers.SerializerMethodField()
     questions = QuestionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Quiz
         fields = ('id', 'title', 'description', 'category', 'difficulty', 'trainer_name',
                  'timer_minutes', 'min_score_percentage', 'max_attempts', 'validity_hours',
-                 'expiration_date', 'is_active', 'created_at', 'questions_count', 'attempts_count', 'questions')
+                 'expiration_date', 'is_active', 'created_at', 'questions_count', 'attempts_count',
+                 'certifications_count', 'pass_rate', 'questions')
 
     def get_questions_count(self, obj):
         return obj.questions.count()
 
     def get_attempts_count(self, obj):
         return obj.attempts.count()
+
+    def get_certifications_count(self, obj):
+        return obj.certifications.count()
+
+    def get_pass_rate(self, obj):
+        total = obj.attempts.count()
+        if total == 0:
+            return 0.0
+        passed = obj.attempts.filter(passed=True).count()
+        return round((passed / total) * 100, 1)
 
 
 class QuizAdminUpdateSerializer(serializers.ModelSerializer):
@@ -246,7 +309,8 @@ class QuizAdminUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Quiz
         fields = ('title', 'description', 'category', 'difficulty', 'trainer_name',
-                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'validity_hours', 'questions')
+                 'timer_minutes', 'min_score_percentage', 'max_attempts', 'validity_hours',
+                 'is_active', 'expiration_date', 'questions')
 
     def update(self, instance, validated_data):
         questions_data = validated_data.pop('questions', None)
@@ -265,17 +329,55 @@ class QuizAdminUpdateSerializer(serializers.ModelSerializer):
             for i, question_data in enumerate(questions_data, 1):
                 options_data = question_data.pop('options', [])
                 question_data.pop('order', None)  # Supprimer order si présent pour éviter le conflit
+                question_data.pop('id', None)
                 question = Question.objects.create(quiz=instance, order=i, **question_data)
 
                 for option_data in options_data:
+                    option_data.pop('id', None)
                     Option.objects.create(question=question, **option_data)
 
         return instance
 
 
+class PlatformSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PlatformSettings
+        fields = (
+            'platform_name',
+            'support_email',
+            'default_min_score_percentage',
+            'default_max_attempts',
+            'default_timer_minutes',
+            'default_validity_hours',
+            'updated_at',
+        )
+        read_only_fields = ('updated_at',)
+
+    def validate_default_min_score_percentage(self, value):
+        if value < 1 or value > 100:
+            raise serializers.ValidationError('Le seuil de réussite doit être compris entre 1 et 100 %.')
+        return value
+
+    def validate_default_max_attempts(self, value):
+        if value < 1:
+            raise serializers.ValidationError('Le nombre de tentatives doit être au moins 1.')
+        return value
+
+    def validate_default_timer_minutes(self, value):
+        if value < 1:
+            raise serializers.ValidationError('La durée par défaut doit être au moins 1 minute.')
+        return value
+
+    def validate_default_validity_hours(self, value):
+        if value < 1:
+            raise serializers.ValidationError('La validité par défaut doit être au moins 1 heure.')
+        return value
+
+
 class StatsSerializer(serializers.Serializer):
     total_users = serializers.IntegerField()
     total_quizzes = serializers.IntegerField()
+    active_quizzes = serializers.IntegerField(required=False)
     total_attempts = serializers.IntegerField()
     total_certifications = serializers.IntegerField()
     success_rate = serializers.FloatField()
@@ -283,3 +385,4 @@ class StatsSerializer(serializers.Serializer):
     quizzes_growth = serializers.FloatField()
     attempts_growth = serializers.FloatField()
     certifications_growth = serializers.FloatField()
+    quiz_performance = serializers.ListField(required=False)

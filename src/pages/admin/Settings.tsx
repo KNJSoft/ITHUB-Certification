@@ -1,124 +1,265 @@
-import React from 'react';
-import { Settings as SettingsIcon, Shield, Bell, Globe, Database, Lock, Zap } from 'lucide-react';
-import { motion } from 'motion/react';
-import { cn } from '../../lib/utils';
+import React, { useEffect, useState } from 'react';
+import { adminService } from '../../api/services';
+import { PlatformSettings } from '../../api/types';
+import { Settings as SettingsIcon, Save, CheckCircle } from 'lucide-react';
 
 export const AdminSettings: React.FC = () => {
+  const [form, setForm] = useState<PlatformSettings>({
+    platform_name: 'IT HUB Certification',
+    support_email: 'support@ithub.bj',
+    default_min_score_percentage: 80,
+    default_max_attempts: 2,
+    default_timer_minutes: 30,
+    default_validity_hours: 24,
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const data = await adminService.getSettings();
+        setForm({
+          platform_name: data.platform_name || 'IT HUB Certification',
+          support_email: data.support_email || 'support@ithub.bj',
+          default_min_score_percentage: data.default_min_score_percentage ?? 80,
+          default_max_attempts: data.default_max_attempts ?? 2,
+          default_timer_minutes: data.default_timer_minutes ?? 30,
+          default_validity_hours: data.default_validity_hours ?? 24,
+          updated_at: data.updated_at,
+        });
+      } catch (err: any) {
+        setError(err.message || 'Erreur lors du chargement des paramètres');
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadSettings();
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const updated = await adminService.updateSettings({
+        platform_name: form.platform_name.trim(),
+        support_email: form.support_email.trim(),
+        default_min_score_percentage: Math.min(100, Math.max(1, Number(form.default_min_score_percentage) || 80)),
+        default_max_attempts: Math.max(1, Number(form.default_max_attempts) || 2),
+        default_timer_minutes: Math.max(1, Number(form.default_timer_minutes) || 30),
+        default_validity_hours: Math.max(1, Number(form.default_validity_hours) || 24),
+      });
+      setForm(updated);
+      setSuccess('Paramètres enregistrés avec succès. Les prochains quiz utiliseront ces valeurs par défaut.');
+    } catch (err: any) {
+      setError(err.message || "Erreur lors de l'enregistrement des paramètres");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="w-12 h-12 border-4 border-[#7c3aed] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-5xl mx-auto space-y-8 sm:space-y-12">
+    <div className="max-w-4xl mx-auto space-y-8">
       <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 sm:gap-3">
-           <div className="p-2 bg-[#7c3aed]/10 rounded-lg"><SettingsIcon className="text-[#7c3aed]" size={20} /></div>
-           <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white uppercase">Paramètres</h1>
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 bg-[#7c3aed]/15 rounded-lg border border-[#7c3aed]/25">
+            <SettingsIcon className="text-[#a78bfa]" size={20} />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
+            Paramètres
+          </h1>
         </div>
-        <p className="text-[#64748b] text-sm sm:text-base md:text-lg font-medium tracking-wide">Configurez les options globales de la plateforme.</p>
-        <div className="bg-amber-500/10 border border-amber-500/20 text-amber-500 px-3 sm:px-4 py-2 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest w-fit">
-          Mode statique - Pas d'endpoint API disponible
-        </div>
+        <p className="text-[#94a3b8] text-sm sm:text-base font-medium">
+          Configurez les paramètres globaux et les valeurs par défaut des nouveaux quiz.
+        </p>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 sm:gap-8">
-        {/* <div className="md:col-span-1 space-y-2">
-          {[
-            { label: 'Général', icon: Globe, active: true },
-            { label: 'Sécurité', icon: Lock },
-            { label: 'Notifications', icon: Bell },
-            { label: 'Base de données', icon: Database },
-            { label: 'API & Webhooks', icon: Zap },
-          ].map((item) => (
-            <button
-              key={item.label}
-              className={cn(
-                "w-full flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] transition-all",
-                item.active 
-                  ? "bg-[#7c3aed] text-white shadow-lg shadow-[#7c3aed]/20" 
-                  : "text-[#64748b] hover:bg-[#7c3aed10] hover:text-[#7c3aed]"
-              )}
-            >
-              <item.icon size={14} />
-              {item.label}
-            </button>
-          ))}
-        </div> */}
+      {error && (
+        <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+          {error}
+        </div>
+      )}
 
-        <div className="md:col-span-3 space-y-6 sm:space-y-8">
-          <div className="bg-[#0a0f1d] border border-[#7c3aed10] rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] p-6 sm:p-8 md:p-10 shadow-2xl">
-            <h2 className="text-lg sm:text-xl md:text-2xl font-black text-white uppercase tracking-widest mb-6 sm:mb-8 md:mb-10 pb-4 border-b border-[#7c3aed10]">Platform Configuration</h2>
-            
-            <div className="grid grid-cols-1 gap-6 sm:gap-8 md:gap-10">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase mb-1">Nom de la plateforme</h3>
-                  <p className="text-[10px] sm:text-xs text-[#64748b] font-medium">S'affiche dans les emails et le header.</p>
-                </div>
-                <input 
-                  type="text" 
-                  defaultValue="IT HUB Certification"
-                  className="w-full sm:w-64 bg-[#0f172a] border border-[#7c3aed10] px-4 sm:px-6 py-2 sm:py-3 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm sm:text-base"
-                />
-              </div>
+      {success && (
+        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+          <CheckCircle size={16} />
+          <span>{success}</span>
+        </div>
+      )}
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase mb-1">Email de support</h3>
-                  <p className="text-[10px] sm:text-xs text-[#64748b] font-medium">Utilisé pour les notifications automatiques.</p>
-                </div>
-                <input 
-                  type="email" 
-                  defaultValue="support@ithub.bj"
-                  className="w-full sm:w-64 bg-[#0f172a] border border-[#7c3aed10] px-4 sm:px-6 py-2 sm:py-3 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm sm:text-base"
-                />
-              </div>
+      <form
+        onSubmit={handleSave}
+        className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6"
+      >
+        <div className="pb-4 border-b border-[#7c3aed15] flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-black text-white uppercase tracking-wider">
+            Configuration de la plateforme
+          </h2>
+          {form.updated_at && (
+            <span className="text-xs text-[#94a3b8]">
+              Dernière mise à jour : {new Date(form.updated_at).toLocaleString('fr-FR')}
+            </span>
+          )}
+        </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase mb-1">Seuil de réussite (%)</h3>
-                  <p className="text-[10px] sm:text-xs text-[#64748b] font-medium">Score minimum pour obtenir un badge.</p>
-                </div>
-                <div className="flex items-center gap-2 sm:gap-4">
-                  <input 
-                    type="number" 
-                    defaultValue="80"
-                    className="w-20 sm:w-24 bg-[#0f172a] border border-[#7c3aed10] px-4 sm:px-6 py-2 sm:py-3 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm sm:text-base"
-                  />
-                  <span className="text-white font-black text-sm sm:text-base">%</span>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase mb-1">Tentatives par défaut</h3>
-                  <p className="text-[10px] sm:text-xs text-[#64748b] font-medium">Nombre d'essais autorisé par quiz.</p>
-                </div>
-                <input 
-                  type="number" 
-                  defaultValue="2"
-                  className="w-20 sm:w-24 bg-[#0f172a] border border-[#7c3aed10] px-4 sm:px-6 py-2 sm:py-3 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm sm:text-base"
-                />
-              </div>
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-platform-name" className="text-sm font-black text-white uppercase block">
+                Nom de la plateforme
+              </label>
+              <p className="text-xs text-[#94a3b8]">Affiché dans les notifications et communications.</p>
             </div>
+            <input
+              id="settings-platform-name"
+              type="text"
+              required
+              value={form.platform_name}
+              onChange={(e) => setForm({ ...form, platform_name: e.target.value })}
+              className="w-full sm:w-72 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm"
+            />
+          </div>
 
-            <div className="mt-8 sm:mt-10 md:mt-12 flex justify-end">
-              <button className="bg-[#7c3aed] text-white px-6 sm:px-8 md:px-10 py-3 sm:py-4 md:py-5 rounded-2xl font-black text-[10px] sm:text-xs uppercase tracking-[0.2em] hover:bg-[#6d28d9] transition-all shadow-xl shadow-[#7c3aed]/20">
-                Enregistrer les modifications
-              </button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-support-email" className="text-sm font-black text-white uppercase block">
+                Email de support
+              </label>
+              <p className="text-xs text-[#94a3b8]">Adresse de contact et de support technique.</p>
+            </div>
+            <input
+              id="settings-support-email"
+              type="email"
+              required
+              value={form.support_email}
+              onChange={(e) => setForm({ ...form, support_email: e.target.value })}
+              className="w-full sm:w-72 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-min-score" className="text-sm font-black text-white uppercase block">
+                Seuil de réussite par défaut (%)
+              </label>
+              <p className="text-xs text-[#94a3b8]">Score minimum requis lors de la création d'un quiz.</p>
+            </div>
+            <div className="relative w-24">
+              <input
+                id="settings-min-score"
+                type="number"
+                min={1}
+                max={100}
+                required
+                value={form.default_min_score_percentage}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    default_min_score_percentage: Math.min(100, Math.max(1, parseInt(e.target.value, 10) || 1)),
+                  })
+                }
+                className="w-full bg-[#0f172a] border border-[#7c3aed25] pl-3 pr-7 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94a3b8] font-black text-xs pointer-events-none">
+                %
+              </span>
             </div>
           </div>
 
-          {/* <div className="bg-red-500/5 border border-red-500/10 rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] p-6 sm:p-8 md:p-10">
-             <h2 className="text-xs sm:text-sm font-black text-red-500 uppercase tracking-widest mb-4 sm:mb-6">Zone de danger</h2>
-             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-[10px] sm:text-xs font-black text-white uppercase mb-1">Réinitialiser toutes les statistiques</h3>
-                  <p className="text-[9px] sm:text-[10px] text-[#64748b] font-medium">Cette action supprimera tous les logs de tentatives.</p>
-                </div>
-                <button className="px-4 sm:px-6 py-2 sm:py-3 border border-red-500/20 text-red-500 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all">
-                  Réinitialiser
-                </button>
-             </div>
-          </div> */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-max-attempts" className="text-sm font-black text-white uppercase block">
+                Tentatives par défaut
+              </label>
+              <p className="text-xs text-[#94a3b8]">Nombre d'essais pré-rempli pour chaque nouveau quiz.</p>
+            </div>
+            <input
+              id="settings-max-attempts"
+              type="number"
+              min={1}
+              required
+              value={form.default_max_attempts}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  default_max_attempts: Math.max(1, parseInt(e.target.value, 10) || 1),
+                })
+              }
+              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-timer" className="text-sm font-black text-white uppercase block">
+                Durée par défaut (minutes)
+              </label>
+              <p className="text-xs text-[#94a3b8]">Chronomètre pré-rempli lors de la création d'un examen.</p>
+            </div>
+            <input
+              id="settings-timer"
+              type="number"
+              min={1}
+              required
+              value={form.default_timer_minutes}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  default_timer_minutes: Math.max(1, parseInt(e.target.value, 10) || 1),
+                })
+              }
+              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="settings-validity" className="text-sm font-black text-white uppercase block">
+                Validité par défaut (heures)
+              </label>
+              <p className="text-xs text-[#94a3b8]">Durée d'ouverture avant expiration automatique.</p>
+            </div>
+            <input
+              id="settings-validity"
+              type="number"
+              min={1}
+              required
+              value={form.default_validity_hours}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  default_validity_hours: Math.max(1, parseInt(e.target.value, 10) || 1),
+                })
+              }
+              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+            />
+          </div>
         </div>
-      </div>
+
+        <div className="pt-4 border-t border-[#7c3aed15] flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white px-7 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-[#7c3aed]/25 disabled:opacity-50"
+          >
+            <Save size={15} />
+            {saving ? 'Enregistrement...' : 'Enregistrer les modifications'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

@@ -1,4 +1,6 @@
+import axios from 'axios';
 import api from './client';
+import { API_BASE_URL } from './config';
 
 // --- get user token ---
 
@@ -117,6 +119,22 @@ export const authService = {
     }
   },
 
+  uploadProfileImage: async (file: File) => {
+    try {
+      const formData = new FormData();
+      formData.append('profile_image', file);
+      const response = await api.patch('/auth/me/', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      return response.data;
+    } catch (error: any) {
+      const detail = error.response?.data?.profile_image?.[0] || error.response?.data?.error;
+      throw new Error(detail || "Erreur lors de l'envoi de la photo de profil");
+    }
+  },
+
   changePassword: async (data: {
     old_password: string;
     new_password: string;
@@ -173,6 +191,15 @@ export const quizService = {
       throw new Error(error.response?.data?.error || 'Erreur lors de la soumission du quiz');
     }
   },
+
+  saveSessionProgress: async (quizId: string, answers: Record<string, string>) => {
+    try {
+      const response = await api.patch(`/quizzes/${quizId}/session/`, { answers });
+      return response.data;
+    } catch {
+      return null;
+    }
+  },
   
   // Admin only
   createQuiz: async (quiz: any) => {
@@ -218,6 +245,33 @@ export const quizService = {
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération du quiz');
     }
+  },
+
+  toggleQuizActive: async (quizId: string) => {
+    try {
+      const response = await api.patch(`/admin/quizzes/${quizId}/toggle/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du changement de statut du quiz');
+    }
+  },
+
+  duplicateQuiz: async (quizId: string) => {
+    try {
+      const response = await api.post(`/admin/quizzes/${quizId}/duplicate/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la duplication du quiz');
+    }
+  },
+
+  getAdminQuizResults: async (quizId: string) => {
+    try {
+      const response = await api.get(`/admin/quizzes/${quizId}/results/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des résultats du quiz');
+    }
   }
 };
 
@@ -232,22 +286,30 @@ export const adminService = {
     }
   },
   
-  getRecentActivity: async (page: number = 1, pageSize: number = 10) => {
+  getRecentActivity: async (page: number = 1, pageSize: number = 10, type: string = 'all') => {
     try {
-      const response = await api.get('/admin/recent-activity/', {
-        params: { page, page_size: pageSize }
-      });
+      const params: Record<string, string | number> = { page, page_size: pageSize };
+      if (type && type !== 'all') {
+        params.type = type;
+      }
+      const response = await api.get('/admin/recent-activity/', { params });
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération de l\'activité récente');
     }
   },
   
-  getUsers: async (page: number = 1, pageSize: number = 10) => {
+  getUsers: async (
+    page: number = 1,
+    pageSize: number = 10,
+    filters?: { role?: string; certified?: string; search?: string }
+  ) => {
     try {
-      const response = await api.get('/admin/users/', {
-        params: { page, page_size: pageSize }
-      });
+      const params: Record<string, string | number> = { page, page_size: pageSize };
+      if (filters?.role && filters.role !== 'all') params.role = filters.role;
+      if (filters?.certified && filters.certified !== 'all') params.certified = filters.certified;
+      if (filters?.search?.trim()) params.search = filters.search.trim();
+      const response = await api.get('/admin/users/', { params });
       return response.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des utilisateurs');
@@ -288,6 +350,33 @@ export const adminService = {
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors de la récupération des données de sécurité');
     }
+  },
+
+  revokeDevice: async (deviceId: string) => {
+    try {
+      const response = await api.post(`/admin/security/devices/${deviceId}/revoke/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la révocation de l\'appareil');
+    }
+  },
+
+  getSettings: async () => {
+    try {
+      const response = await api.get('/admin/settings/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors du chargement des paramètres');
+    }
+  },
+
+  updateSettings: async (settingsData: any) => {
+    try {
+      const response = await api.patch('/admin/settings/', settingsData);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de l\'enregistrement des paramètres');
+    }
   }
 };
 
@@ -322,5 +411,40 @@ export const studentService = {
     } catch (error: any) {
       throw new Error(error.response?.data?.error || 'Erreur lors du téléchargement du PDF');
     }
-  }
+  },
+
+  getAttempts: async () => {
+    try {
+      const response = await api.get('/attempts/');
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Erreur lors de la récupération de l\'historique');
+    }
+  },
+
+  getAttemptById: async (attemptId: string) => {
+    try {
+      const response = await api.get(`/attempts/${attemptId}/`);
+      return response.data;
+    } catch (error: any) {
+      throw new Error(error.response?.data?.error || 'Tentative introuvable');
+    }
+  },
+
+  verifyCertification: async (certificationId: string) => {
+    try {
+      const cleanId = encodeURIComponent(certificationId.trim());
+      const response = await axios.get(`${API_BASE_URL}certifications/verify/${cleanId}/`);
+      return response.data;
+    } catch (error: any) {
+      const apiError = error.response?.data;
+      if (apiError && typeof apiError === 'object' && typeof apiError.error === 'string') {
+        throw new Error(apiError.error);
+      }
+      if (!error.response || error.response.status >= 500 || typeof apiError === 'string') {
+        throw new Error('Service de vérification temporairement indisponible. Réessayez dans un instant.');
+      }
+      throw new Error('Attestation introuvable ou invalide');
+    }
+  },
 };

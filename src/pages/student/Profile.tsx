@@ -1,19 +1,35 @@
-import React, { useState } from 'react';
-import { User, Mail, Shield, Bell, LogOut, Camera, Award, Phone, Globe, Edit, Save, X, Lock } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  User,
+  Mail,
+  Shield,
+  Phone,
+  Globe,
+  Edit,
+  Save,
+  X,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  Camera,
+  Loader2,
+} from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
-import { motion } from 'motion/react';
-import { cn } from '../../lib/utils';
 import { authService } from '../../api/services';
 
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
+
 export const Profile: React.FC = () => {
-  const { user, logout, updateUser } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // État du formulaire de profil
   const [profileForm, setProfileForm] = useState({
     first_name: user?.first_name || '',
     last_name: user?.last_name || '',
@@ -22,15 +38,69 @@ export const Profile: React.FC = () => {
     country_code: user?.country_code || '',
   });
 
-  // État du formulaire de mot de passe
   const [passwordForm, setPasswordForm] = useState({
     old_password: '',
     new_password: '',
     new_password_confirm: '',
   });
 
-  const fullName = user ? `${user.first_name} ${user.last_name}` : '';
-  const initials = user ? `${user.first_name?.charAt(0) || ''}${user.last_name?.charAt(0) || ''}` : '';
+  useEffect(() => {
+    setProfileForm({
+      first_name: user?.first_name || '',
+      last_name: user?.last_name || '',
+      phone_number: user?.phone_number || '',
+      country: user?.country || '',
+      country_code: user?.country_code || '',
+    });
+  }, [user]);
+
+  const fullName = user ? `${user.first_name || ''} ${user.last_name || ''}`.trim() : 'Étudiant IT HUB';
+  const initials = `${user?.first_name?.charAt(0) || ''}${user?.last_name?.charAt(0) || ''}`.toUpperCase() || 'IT';
+  const joinedDate = user?.created_at
+    ? new Date(user.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
+    : 'Non renseignée';
+
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError('');
+    setSuccess('');
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError('Format non supporté. Utilisez une image PNG, JPG ou WEBP.');
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setError('La photo ne doit pas dépasser 2 Mo.');
+      return;
+    }
+
+    setIsUploadingPhoto(true);
+    try {
+      const updatedUser = await authService.uploadProfileImage(file);
+      updateUser(updatedUser);
+      setSuccess('Votre photo de profil a été mise à jour.');
+    } catch (err: any) {
+      setError(err.message || "Erreur lors de l'envoi de la photo");
+    } finally {
+      setIsUploadingPhoto(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setProfileForm({
+      first_name: user?.first_name || '',
+      last_name: user?.last_name || '',
+      phone_number: user?.phone_number || '',
+      country: user?.country || '',
+      country_code: user?.country_code || '',
+    });
+    setError('');
+    setIsEditing(false);
+  };
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +111,7 @@ export const Profile: React.FC = () => {
     try {
       const updatedUser = await authService.updateProfile(profileForm);
       updateUser(updatedUser);
-      setSuccess('Profil mis à jour avec succès');
+      setSuccess('Vos informations personnelles ont bien été mises à jour.');
       setIsEditing(false);
     } catch (err: any) {
       setError(err.message || 'Erreur lors de la mise à jour du profil');
@@ -52,19 +122,23 @@ export const Profile: React.FC = () => {
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
     setError('');
     setSuccess('');
 
-    if (passwordForm.new_password !== passwordForm.new_password_confirm) {
-      setError('Les mots de passe ne correspondent pas');
-      setIsLoading(false);
+    if (passwordForm.new_password.length < 8) {
+      setError('Le nouveau mot de passe doit contenir au moins 8 caractères.');
       return;
     }
 
+    if (passwordForm.new_password !== passwordForm.new_password_confirm) {
+      setError('Les nouveaux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setIsLoading(true);
     try {
       await authService.changePassword(passwordForm);
-      setSuccess('Mot de passe changé avec succès');
+      setSuccess('Mot de passe modifié avec succès.');
       setPasswordForm({
         old_password: '',
         new_password: '',
@@ -78,324 +152,343 @@ export const Profile: React.FC = () => {
     }
   };
 
+  const inputClass =
+    'w-full px-3.5 py-2.5 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]';
+
   return (
-    <div className="max-w-4xl mx-auto space-y-8 sm:space-y-12">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white uppercase mb-2">Mon Profil</h1>
-        <p className="text-[#64748b] text-sm sm:text-base md:text-lg font-medium tracking-wide">Gérez vos informations personnelles et vos préférences.</p>
+    <div className="space-y-8">
+      <header className="pb-6 border-b border-[#1e293b]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">Mon profil</h1>
+        <p className="text-sm sm:text-base text-[#94a3b8] mt-1">
+          Consultez vos coordonnées utilisées sur vos certificats et sécurisez votre compte.
+        </p>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-[#0a0f1d] border border-[#2563eb10] p-6 sm:p-8 rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] flex flex-col items-center text-center shadow-2xl">
-            <div className="relative group mb-4 sm:mb-6">
-              {user?.profile_image_url ? (
-                <img 
-                  src={user.profile_image_url} 
-                  alt="Profile" 
-                  className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-[1.5rem] sm:rounded-[2rem] object-cover shadow-xl shadow-[#2563eb]/20 group-hover:scale-105 transition-transform"
-                />
-              ) : (
-                <div className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-[1.5rem] sm:rounded-[2rem] bg-gradient-to-br from-[#2563eb] to-[#4f46e5] flex items-center justify-center font-black text-white text-3xl sm:text-4xl md:text-5xl shadow-xl shadow-[#2563eb]/20 group-hover:scale-105 transition-transform">
-                  {initials}
-                </div>
-              )}
-              <button className="absolute bottom-0 right-0 p-2 sm:p-3 bg-white text-[#2563eb] rounded-xl shadow-lg hover:scale-110 transition-all">
-                <Camera size={14}/>
-              </button>
-            </div>
-            
-            <h3 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">{fullName}</h3>
-            <p className="text-[9px] sm:text-[10px] text-[#2563eb] font-black uppercase tracking-[0.2em] mt-1">Étudiant Certifié</p>
-            
-            <div className="w-full mt-6 sm:mt-8 pt-6 sm:pt-8 border-t border-[#2563eb05] space-y-3 sm:space-y-4">
-              <div className="flex items-center justify-between text-xs sm:text-sm tracking-tight">
-                <span className="text-[#64748b] font-bold">Inscrit le:</span>
-                <span className="text-white font-black">
-                  {user?.created_at ? new Date(user.created_at).toLocaleDateString('fr-FR') : 'N/A'}
-                </span>
-              </div>
-            </div>
-          </div>
-        {/*
-          <button 
-            onClick={logout}
-            className="w-full py-5 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white rounded-[1.5rem] font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-3 active:scale-95 border border-red-500/20"
-          >
-            <LogOut size={18} />
-            Déconnexion
-          </button>
-        */}
+      {error && (
+        <div role="alert" className="flex items-center gap-2.5 bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+          <AlertCircle size={16} className="shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
 
-        <div className="lg:col-span-2 space-y-6 sm:space-y-8">
-          {/* Messages d'erreur et de succès */}
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-3 rounded-xl text-sm font-medium">
-              {error}
+      {success && (
+        <div role="status" className="flex items-center gap-2.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium">
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Identity Summary Card */}
+        <aside className="lg:col-span-4 bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-6 flex flex-col items-center text-center">
+          {user?.profile_image_url ? (
+            <img
+              src={user.profile_image_url}
+              alt={fullName}
+              referrerPolicy="no-referrer"
+              className="w-24 h-24 rounded-2xl object-cover border border-[#334155]"
+            />
+          ) : (
+            <div className="w-24 h-24 rounded-2xl bg-[#2563eb] flex items-center justify-center font-bold text-white text-2xl">
+              {initials}
             </div>
           )}
-          {success && (
-            <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 px-4 py-3 rounded-xl text-sm font-medium">
-              {success}
-            </div>
-          )}
 
-          <div className="bg-[#0a0f1d] border border-[#2563eb10] p-6 sm:p-8 md:p-10 rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] shadow-2xl">
-            <div className="flex items-center justify-between mb-6 sm:mb-8">
-              <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-widest flex items-center gap-2 sm:gap-3">
-                <Shield className="text-[#2563eb]" size={16} />
-                Informations du compte
-              </h2>
+          <input
+            ref={fileInputRef}
+            id="profile-photo-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handlePhotoChange}
+            className="sr-only"
+          />
+
+          <button
+            type="button"
+            disabled={isUploadingPhoto}
+            onClick={() => fileInputRef.current?.click()}
+            className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b1222] hover:bg-[#334155]/60 border border-[#334155] text-xs font-semibold text-[#f8fafc] transition-colors disabled:opacity-50"
+          >
+            {isUploadingPhoto ? (
+              <Loader2 size={13} className="animate-spin text-[#2563eb]" />
+            ) : (
+              <Camera size={13} className="text-[#2563eb]" />
+            )}
+            <span>{isUploadingPhoto ? 'Envoi...' : 'Changer la photo'}</span>
+          </button>
+
+          <h2 className="text-lg font-bold text-[#f8fafc] mt-4">{fullName}</h2>
+          <p className="text-xs text-[#94a3b8] mt-0.5 break-all">{user?.email || 'Adresse non renseignée'}</p>
+
+          <dl className="w-full mt-6 pt-5 border-t border-[#334155]/60 space-y-3 text-xs text-left">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-[#64748b]">Statut du compte</dt>
+              <dd className="font-medium text-[#f8fafc] capitalize">
+                {user?.role === 'student' ? 'Étudiant' : user?.role || 'Étudiant'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-[#64748b]">Membre depuis</dt>
+              <dd className="font-mono tabular-nums font-medium text-[#f8fafc]">{joinedDate}</dd>
+            </div>
+          </dl>
+        </aside>
+
+        {/* Account Details & Security */}
+        <div className="lg:col-span-8 space-y-6">
+          <section aria-labelledby="account-info-heading" className="bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-6 sm:p-7">
+            <div className="flex items-center justify-between gap-4 pb-5 border-b border-[#334155]/60">
+              <div className="flex items-center gap-2.5">
+                <Shield size={18} className="text-[#2563eb]" />
+                <h2 id="account-info-heading" className="text-base sm:text-lg font-bold text-[#f8fafc]">
+                  Informations personnelles
+                </h2>
+              </div>
+
               {!isEditing && (
                 <button
-                  onClick={() => setIsEditing(true)}
-                  className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-[#2563eb]/10 hover:bg-[#2563eb] text-[#2563eb] hover:text-white rounded-xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all"
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSuccess('');
+                    setIsEditing(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b1222] hover:bg-[#334155]/50 border border-[#334155] text-xs font-semibold text-[#f8fafc] transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Edit size={12} />
-                  Modifier
+                  <Edit size={13} className="text-[#2563eb]" />
+                  <span>Modifier</span>
                 </button>
               )}
             </div>
-            
+
             {isEditing ? (
-              <form onSubmit={handleProfileSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 md:gap-8">
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Prénom</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <User size={14} className="text-[#2563eb]" />
-                    <input
-                      type="text"
-                      value={profileForm.first_name}
-                      onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
-                      required
-                    />
-                  </div>
+              <form onSubmit={handleProfileSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5">
+                <div className="space-y-1.5">
+                  <label htmlFor="profile-first-name" className="block text-xs font-medium text-[#94a3b8]">
+                    Prénom
+                  </label>
+                  <input
+                    id="profile-first-name"
+                    type="text"
+                    value={profileForm.first_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Nom</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <User size={14} className="text-[#2563eb]" />
-                    <input
-                      type="text"
-                      value={profileForm.last_name}
-                      onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
-                      required
-                    />
-                  </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="profile-last-name" className="block text-xs font-medium text-[#94a3b8]">
+                    Nom
+                  </label>
+                  <input
+                    id="profile-last-name"
+                    type="text"
+                    value={profileForm.last_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Téléphone</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Phone size={14} className="text-[#2563eb]" />
-                    <input
-                      type="text"
-                      value={profileForm.phone_number}
-                      onChange={(e) => setProfileForm({ ...profileForm, phone_number: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
-                    />
-                  </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="profile-phone" className="block text-xs font-medium text-[#94a3b8]">
+                    Téléphone
+                  </label>
+                  <input
+                    id="profile-phone"
+                    type="tel"
+                    value={profileForm.phone_number}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone_number: e.target.value })}
+                    placeholder="+228 ..."
+                    className={inputClass}
+                  />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Pays</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Globe size={14} className="text-[#2563eb]" />
-                    <input
-                      type="text"
-                      value={profileForm.country}
-                      onChange={(e) => setProfileForm({ ...profileForm, country: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
-                    />
-                  </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="profile-country" className="block text-xs font-medium text-[#94a3b8]">
+                    Pays
+                  </label>
+                  <input
+                    id="profile-country"
+                    type="text"
+                    value={profileForm.country}
+                    onChange={(e) => setProfileForm({ ...profileForm, country: e.target.value })}
+                    placeholder="Togo"
+                    className={inputClass}
+                  />
                 </div>
-                <div className="md:col-span-2 flex gap-3 sm:gap-4 mt-4">
+
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0b1222] hover:bg-[#334155]/60 border border-[#334155] text-[#f8fafc] text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <X size={14} />
+                    <span>Annuler</span>
+                  </button>
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="flex-1 py-3 sm:py-4 bg-[#2563eb] hover:bg-[#1d4ed8] text-white rounded-2xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50"
                   >
-                    {isLoading ? 'Enregistrement...' : <><Save size={14} /> Enregistrer</>}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditing(false)}
-                    disabled={isLoading}
-                    className="flex-1 py-3 sm:py-4 bg-[#1e293b] hover:bg-[#334155] text-white rounded-2xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <X size={14} />
-                    Annuler
+                    <Save size={14} />
+                    <span>{isLoading ? 'Enregistrement...' : 'Enregistrer'}</span>
                   </button>
                 </div>
               </form>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 md:gap-8">
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Prénom</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <User size={14} className="text-[#2563eb] " />
-                    <span className="text-white font-bold text-sm sm:text-base">{user?.first_name || 'N/A'}</span>
-                  </div>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5 pt-5">
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#64748b] flex items-center gap-1.5">
+                    <User size={13} />
+                    <span>Prénom</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#f8fafc]">{user?.first_name || '—'}</dd>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Nom</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <User size={14} className="text-[#2563eb] " />
-                    <span className="text-white font-bold text-sm sm:text-base">{user?.last_name || 'N/A'}</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Email</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Mail size={14} className="text-[#2563eb] " />
-                    <span className="text-white font-bold text-sm sm:text-base">{user?.email || 'N/A'}</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Rôle</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Award size={14} className="text-[#2563eb] " />
-                    <span className="text-white font-bold capitalize text-sm sm:text-base">{user?.role || 'N/A'}</span>
-                  </div>
-                </div>
-                {user?.phone_number && (
-                  <div className="space-y-2">
-                    <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Téléphone</label>
-                    <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                      <Phone size={14} className="text-[#2563eb] " />
-                      <span className="text-white font-bold text-sm sm:text-base">{user.phone_number}</span>
-                    </div>
-                  </div>
-                )}
-                {user?.country && (
-                  <div className="space-y-2">
-                    <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Pays</label>
-                    <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                      <Globe size={14} className="text-[#2563eb] " />
-                      <span className="text-white font-bold text-sm sm:text-base">{user.country} {user.country_code && `(${user.country_code})`}</span>
-                    </div>
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Mot de passe</label>
-                  <button 
-                    onClick={() => setIsChangingPassword(true)}
-                    className="w-full py-3 sm:py-4 bg-[#2563eb]/10 hover:bg-[#2563eb] text-[#2563eb] hover:text-white rounded-2xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all flex items-center justify-center gap-2"
-                  >
-                    <Lock size={14} />
-                    Modifier le mot de passe
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* Formulaire de changement de mot de passe */}
-          {isChangingPassword && (
-            <div className="bg-[#0a0f1d] border border-[#2563eb10] p-6 sm:p-8 md:p-10 rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] shadow-2xl">
-              <div className="flex items-center justify-between mb-6 sm:mb-8">
-                <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-widest flex items-center gap-2 sm:gap-3">
-                  <Lock className="text-[#2563eb]" size={16} />
-                  Changer le mot de passe
-                </h2>
-                <button
-                  onClick={() => setIsChangingPassword(false)}
-                  className="p-2 bg-[#1e293b] hover:bg-[#334155] text-white rounded-xl transition-all"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              
-              <form onSubmit={handlePasswordSubmit} className="space-y-4 sm:space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Mot de passe actuel</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Lock size={14} className="text-[#2563eb]" />
-                    <input
-                      type="password"
-                      value={passwordForm.old_password}
-                      onChange={(e) => setPasswordForm({ ...passwordForm, old_password: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
-                      required
-                    />
-                  </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#64748b] flex items-center gap-1.5">
+                    <User size={13} />
+                    <span>Nom</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#f8fafc]">{user?.last_name || '—'}</dd>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Nouveau mot de passe</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Lock size={14} className="text-[#2563eb]" />
+
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#64748b] flex items-center gap-1.5">
+                    <Mail size={13} />
+                    <span>Adresse e-mail</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#f8fafc] break-all">{user?.email || '—'}</dd>
+                </div>
+
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#64748b] flex items-center gap-1.5">
+                    <Phone size={13} />
+                    <span>Téléphone</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#f8fafc] font-mono tabular-nums">
+                    {user?.phone_number || 'Non renseigné'}
+                  </dd>
+                </div>
+
+                <div className="space-y-1 sm:col-span-2">
+                  <dt className="text-xs text-[#64748b] flex items-center gap-1.5">
+                    <Globe size={13} />
+                    <span>Pays</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#f8fafc]">
+                    {user?.country
+                      ? `${user.country}${user.country_code ? ` (${user.country_code})` : ''}`
+                      : 'Non renseigné'}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+
+          {/* Security / Password Section */}
+          <section aria-labelledby="security-heading" className="bg-[#1e293b]/70 border border-[#334155]/80 rounded-2xl p-6 sm:p-7">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <Lock size={18} className="text-[#2563eb]" />
+                <div>
+                  <h2 id="security-heading" className="text-base sm:text-lg font-bold text-[#f8fafc]">
+                    Sécurité du mot de passe
+                  </h2>
+                  <p className="text-xs text-[#94a3b8] mt-0.5">
+                    Utilisez un mot de passe unique d’au moins 8 caractères.
+                  </p>
+                </div>
+              </div>
+
+              {!isChangingPassword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSuccess('');
+                    setIsChangingPassword(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0b1222] hover:bg-[#334155]/50 border border-[#334155] text-xs font-semibold text-[#f8fafc] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Lock size={13} className="text-[#2563eb]" />
+                  <span>Changer</span>
+                </button>
+              )}
+            </div>
+
+            {isChangingPassword && (
+              <form onSubmit={handlePasswordSubmit} className="space-y-4 mt-5 pt-5 border-t border-[#334155]/60">
+                <div className="space-y-1.5">
+                  <label htmlFor="old-password" className="block text-xs font-medium text-[#94a3b8]">
+                    Mot de passe actuel
+                  </label>
+                  <input
+                    id="old-password"
+                    type="password"
+                    value={passwordForm.old_password}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, old_password: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="new-password" className="block text-xs font-medium text-[#94a3b8]">
+                      Nouveau mot de passe
+                    </label>
                     <input
+                      id="new-password"
                       type="password"
                       value={passwordForm.new_password}
                       onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
+                      className={inputClass}
                       required
                     />
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[9px] sm:text-[10px] font-black text-[#64748b] uppercase tracking-widest ml-1">Confirmer le nouveau mot de passe</label>
-                  <div className="flex items-center gap-3 sm:gap-4 bg-[#0f172a] border border-[#2563eb10] p-3 sm:p-4 rounded-2xl">
-                    <Lock size={14} className="text-[#2563eb]" />
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="confirm-password" className="block text-xs font-medium text-[#94a3b8]">
+                      Confirmer le mot de passe
+                    </label>
                     <input
+                      id="confirm-password"
                       type="password"
                       value={passwordForm.new_password_confirm}
                       onChange={(e) => setPasswordForm({ ...passwordForm, new_password_confirm: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm sm:text-base w-full focus:outline-none"
+                      className={inputClass}
                       required
                     />
                   </div>
                 </div>
-                <div className="flex gap-3 sm:gap-4 mt-4">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="flex-1 py-3 sm:py-4 bg-[#2563eb] hover:bg-[#1d4ed8] text-white rounded-2xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? 'Changement...' : <><Save size={14} /> Changer le mot de passe</>}
-                  </button>
+
+                <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setIsChangingPassword(false)}
                     disabled={isLoading}
-                    className="flex-1 py-3 sm:py-4 bg-[#1e293b] hover:bg-[#334155] text-white rounded-2xl font-black uppercase tracking-widest text-[9px] sm:text-[10px] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0b1222] hover:bg-[#334155]/60 border border-[#334155] text-[#f8fafc] text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
                   >
                     <X size={14} />
-                    Annuler
+                    <span>Annuler</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Save size={14} />
+                    <span>{isLoading ? 'Mise à jour...' : 'Mettre à jour'}</span>
                   </button>
                 </div>
               </form>
-            </div>
-          )}
-
-          {/* <div className="bg-[#0a0f1d] border border-[#2563eb10] p-6 sm:p-8 md:p-10 rounded-[1.5rem] sm:rounded-[2rem] md:rounded-[2.5rem] shadow-2xl">
-             <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-widest mb-6 sm:mb-8 flex items-center gap-2 sm:gap-3">
-              <Bell className="text-[#2563eb]" size={16} />
-              Notifications
-            </h2>
-            
-            <div className="space-y-4 sm:space-y-6">
-              {[
-                { label: "Nouveaux quiz disponibles", enabled: true },
-                { label: "Rappels d'expiration de certification", enabled: true },
-                { label: "Newsletter hebdomadaire", enabled: false }
-              ].map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 sm:p-4 bg-[#0f172a50] rounded-2xl border border-white/5">
-                  <span className="text-xs sm:text-sm font-bold text-white">{item.label}</span>
-                  <div className={cn(
-                    "w-10 h-5 sm:w-12 sm:h-6 rounded-full relative transition-colors cursor-pointer",
-                    item.enabled ? "bg-[#2563eb]" : "bg-[#1e293b]"
-                  )}>
-                    <div className={cn(
-                      "w-3 h-3 sm:w-4 sm:h-4 bg-white rounded-full absolute top-0.5 sm:top-1 transition-all",
-                      item.enabled ? "right-0.5 sm:right-1" : "left-0.5 sm:left-1"
-                    )} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div> */}
+            )}
+          </section>
         </div>
       </div>
     </div>

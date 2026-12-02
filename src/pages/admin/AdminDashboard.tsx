@@ -2,8 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { adminService } from '../../api/services';
 import { AdminStats } from '../../api/types';
-import { Users, Award, TrendingUp, BarChart3, Zap, ChevronRight, UserPlus, BookOpen, CheckCircle, Key, Mail } from 'lucide-react';
-import { motion } from 'motion/react';
+import {
+  Users,
+  Award,
+  TrendingUp,
+  BarChart3,
+  Zap,
+  UserPlus,
+  BookOpen,
+  CheckCircle,
+  Key,
+  Mail,
+  Target,
+  Plus,
+  ArrowRight,
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export const AdminDashboard: React.FC = () => {
@@ -18,10 +31,10 @@ export const AdminDashboard: React.FC = () => {
       try {
         const [statsData, activityData] = await Promise.all([
           adminService.getStats(),
-          adminService.getRecentActivity()
+          adminService.getRecentActivity(1, 5),
         ]);
         setStats(statsData);
-        setRecentActivity(activityData);
+        setRecentActivity(Array.isArray(activityData) ? activityData : activityData?.results || []);
       } catch (err: any) {
         setError(err.message || 'Erreur lors de la récupération des données');
       } finally {
@@ -31,16 +44,18 @@ export const AdminDashboard: React.FC = () => {
     fetchData();
   }, []);
 
-  if (loading) return (
-     <div className="flex items-center justify-center h-[60vh]">
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
         <div className="w-12 h-12 border-4 border-[#7c3aed] border-t-transparent rounded-full animate-spin" />
       </div>
-  );
+    );
+  }
 
   if (error) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
-        <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-6 py-4 rounded-xl">
+        <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-6 py-4 rounded-xl text-sm font-semibold">
           {error}
         </div>
       </div>
@@ -48,166 +63,294 @@ export const AdminDashboard: React.FC = () => {
   }
 
   const statCards = [
-    { 
-      label: 'Total Inscrits', 
-      value: stats?.total_users || 0, 
-      change: stats?.users_growth ? `${stats.users_growth >= 0 ? '+' : ''}${stats.users_growth}%` : '+0%', 
-      icon: Users, 
-      color: 'bg-blue-500', 
-      trend: (stats?.users_growth || 0) >= 0 ? 'up' : 'down' 
+    {
+      label: 'Étudiants inscrits',
+      value: stats?.total_users || 0,
+      change: `${(stats?.users_growth || 0) >= 0 ? '+' : ''}${stats?.users_growth || 0}%`,
+      icon: Users,
+      accent: 'bg-[#7c3aed]',
+      trend: (stats?.users_growth || 0) >= 0 ? 'up' : 'down',
     },
-    { 
-      label: 'Quiz Actifs', 
-      value: stats?.total_quizzes || 0, 
-      change: stats?.quizzes_growth ? `${stats.quizzes_growth >= 0 ? '+' : ''}${stats.quizzes_growth}%` : '+0%', 
-      icon: Award, 
-      color: 'bg-emerald-500', 
-      trend: (stats?.quizzes_growth || 0) >= 0 ? 'up' : 'down' 
+    {
+      label: 'Quiz créés',
+      value: stats?.total_quizzes || 0,
+      sub: stats?.active_quizzes !== undefined ? `${stats.active_quizzes} actifs` : undefined,
+      change: `${(stats?.quizzes_growth || 0) >= 0 ? '+' : ''}${stats?.quizzes_growth || 0}%`,
+      icon: BookOpen,
+      accent: 'bg-indigo-600',
+      trend: (stats?.quizzes_growth || 0) >= 0 ? 'up' : 'down',
     },
-    { 
-      label: 'Tentatives Quiz', 
-      value: stats?.total_attempts || 0, 
-      change: stats?.attempts_growth ? `${stats.attempts_growth >= 0 ? '+' : ''}${stats.attempts_growth}%` : '+0%', 
-      icon: Zap, 
-      color: 'bg-[#7c3aed]', 
-      trend: (stats?.attempts_growth || 0) >= 0 ? 'up' : 'down' 
+    {
+      label: 'Tentatives totales',
+      value: stats?.total_attempts || 0,
+      change: `${(stats?.attempts_growth || 0) >= 0 ? '+' : ''}${stats?.attempts_growth || 0}%`,
+      icon: Zap,
+      accent: 'bg-purple-600',
+      trend: (stats?.attempts_growth || 0) >= 0 ? 'up' : 'down',
     },
-    { 
-      label: 'Certifications', 
-      value: stats?.total_certifications || 0, 
-      change: stats?.certifications_growth ? `${stats.certifications_growth >= 0 ? '+' : ''}${stats.certifications_growth}%` : '+0%', 
-      icon: TrendingUp, 
-      color: 'bg-amber-500', 
-      trend: (stats?.certifications_growth || 0) >= 0 ? 'up' : 'down' 
+    {
+      label: 'Certifications',
+      value: stats?.total_certifications || 0,
+      sub: `Réussite : ${stats?.success_rate ?? 0}%`,
+      change: `${(stats?.certifications_growth || 0) >= 0 ? '+' : ''}${stats?.certifications_growth || 0}%`,
+      icon: Award,
+      accent: 'bg-violet-600',
+      trend: (stats?.certifications_growth || 0) >= 0 ? 'up' : 'down',
     },
   ];
 
+  const quizPerformance = stats?.quiz_performance || [];
+
   return (
     <div className="space-y-6 sm:space-y-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 sm:gap-3">
-           <BarChart3 className="text-[#7c3aed]" size={20} />
-           <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-white uppercase">Vue d'ensemble</h1>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-[#7c3aed]/15 rounded-lg border border-[#7c3aed]/25">
+              <BarChart3 className="text-[#a78bfa]" size={20} />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
+              Vue d'ensemble
+            </h1>
+          </div>
+          <p className="text-[#94a3b8] text-sm sm:text-base font-medium mt-1">
+            Suivi en temps réel des quiz, tentatives et certifications IT HUB.
+          </p>
         </div>
-        <p className="text-[#64748b] text-sm sm:text-base font-medium tracking-wide">Performances globales de la plateforme de certification.</p>
+
+        <button
+          type="button"
+          onClick={() => navigate('/admin/quizzes?create=1')}
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-[#7c3aed]/25 transition-all active:scale-95"
+        >
+          <Plus size={16} />
+          <span>Nouveau Quiz</span>
+        </button>
       </header>
 
+      {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {statCards.map((stat, index) => (
-          <motion.div
+        {statCards.map((stat) => (
+          <div
             key={stat.label}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-[#0a0f1d] border border-[#7c3aed20] p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl hover:border-[#7c3aed50] transition-colors group relative overflow-hidden"
+            className="bg-[#0a0f1d] border border-[#7c3aed25] p-5 rounded-2xl hover:border-[#7c3aed60] transition-colors relative overflow-hidden"
           >
-            <div className={`absolute top-0 right-0 w-20 h-20 sm:w-24 sm:h-24 ${stat.color} opacity-5 blur-[50px] sm:blur-[60px] -mr-10 -mt-10 sm:-mr-12 sm:-mt-12`} />
-            
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className={cn("p-2 sm:p-3 rounded-xl shadow-lg", stat.color)}>
-                <stat.icon size={16} className="text-white" />
+            <div className="flex items-center justify-between mb-4">
+              <div className={cn('p-2.5 rounded-xl shadow-lg', stat.accent)}>
+                <stat.icon size={18} className="text-white" />
               </div>
-              <div className={cn(
-                "px-2 sm:px-3 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-widest border",
-                stat.trend === 'up' ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-red-500/10 text-red-500 border-red-500/20"
-              )}>
+              <span
+                className={cn(
+                  'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border tabular-nums',
+                  stat.trend === 'up'
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : 'bg-red-500/10 text-red-400 border-red-500/20'
+                )}
+              >
                 {stat.change}
-              </div>
+              </span>
             </div>
 
-            <p className="text-[#64748b] text-[9px] sm:text-[10px] uppercase font-black tracking-[0.2em] mb-1">{stat.label}</p>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tighter">{stat.value}</h3>
-          </motion.div>
+            <p className="text-[#94a3b8] text-[10px] uppercase font-black tracking-[0.18em] mb-1">
+              {stat.label}
+            </p>
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight tabular-nums">
+                {stat.value}
+              </h3>
+              {stat.sub && (
+                <span className="text-xs font-bold text-[#a78bfa] tabular-nums">{stat.sub}</span>
+              )}
+            </div>
+          </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
-        <div className="xl:col-span-2 bg-[#0a0f1d] border border-[#7c3aed10] rounded-xl sm:rounded-2xl p-4 sm:p-6 md:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
+      {/* Global Success Rate + Quiz Performance Analytics */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg sm:text-xl md:text-2xl font-black text-white tracking-tight uppercase">Activité Récente</h2>
-              <p className="text-[10px] sm:text-xs text-[#64748b] font-medium mt-1">Dernières activités de la plateforme (certifications, quiz créés, inscriptions, tentatives).</p>
+              <h2 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
+                <Target size={18} className="text-[#a78bfa]" />
+                Performance par Quiz
+              </h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Taux de réussite et certifications délivrées par examen.
+              </p>
             </div>
-            <Link to="/admin/activity"  className="text-[9px] sm:text-[10px] font-black text-[#7c3aed] uppercase tracking-widest hover:underline px-3 sm:px-4 py-2 bg-[#7c3aed10] rounded-full">
-              Voir tout
+            <Link
+              to="/admin/quizzes"
+              className="text-xs font-bold text-[#a78bfa] hover:text-white flex items-center gap-1 transition-colors"
+            >
+              Gérer les quiz
+              <ArrowRight size={14} />
             </Link>
           </div>
-          
-          <div className="space-y-4 sm:space-y-6">
-            {recentActivity.length === 0 ? (
-              <div className="text-center py-8 sm:py-12">
-                <p className="text-[#64748b] text-sm sm:text-base font-medium">Aucune activité récente</p>
-              </div>
-            ) : (
-              recentActivity['results'].slice(0, 3).map((activity) => (
-                <div key={activity.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-[#0f172a50] border border-[#7c3aed05] hover:border-[#7c3aed20] transition-all group">
-                  <div className="flex items-center gap-3 sm:gap-4">
-                    <div className={cn(
-                      "w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center font-black text-white shadow-lg group-hover:scale-110 transition-transform",
-                      activity.type === 'certification' && "bg-gradient-to-br from-[#7c3aed] to-[#4f46e5]",
-                      activity.type === 'quiz_created' && "bg-gradient-to-br from-emerald-500 to-green-600",
-                      activity.type === 'user_registered' && "bg-gradient-to-br from-blue-500 to-cyan-600",
-                      activity.type === 'quiz_attempt' && "bg-gradient-to-br from-amber-500 to-orange-600",
-                      activity.type === 'password_reset' && "bg-gradient-to-br from-rose-500 to-pink-600",
-                      activity.type === 'email_verified' && "bg-gradient-to-br from-violet-500 to-purple-600"
-                    )}>
-                      {activity.type === 'certification' && <Award size={16} />}
-                      {activity.type === 'quiz_created' && <BookOpen size={16} />}
-                      {activity.type === 'user_registered' && <UserPlus size={16} />}
-                      {activity.type === 'quiz_attempt' && <CheckCircle size={16} />}
-                      {activity.type === 'password_reset' && <Key size={14} />}
-                      {activity.type === 'email_verified' && <Mail size={14} />}
+
+          {quizPerformance.length === 0 ? (
+            <div className="py-10 text-center text-sm text-[#64748b]">
+              Aucune donnée de performance disponible pour le moment.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {quizPerformance.map((q) => (
+                <div
+                  key={q.id}
+                  className="p-4 rounded-xl bg-[#0f172a]/70 border border-[#7c3aed15] space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-bold text-sm text-white truncate">{q.title}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#7c3aed]/15 text-[#c4b5fd] text-[10px] font-bold uppercase">
+                        {q.category}
+                      </span>
+                      {!q.is_active && (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-700/60 text-slate-300 text-[10px] font-bold uppercase">
+                          Inactif
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <p className="font-black text-white text-xs sm:text-sm uppercase">
-                        {activity.type === 'certification' && activity.user_name}
-                        {activity.type === 'quiz_created' && 'Nouveau quiz créé'}
-                        {activity.type === 'user_registered' && activity.user_name}
-                        {activity.type === 'quiz_attempt' && activity.user_name}
-                        {activity.type === 'password_reset' && activity.user_name}
-                        {activity.type === 'email_verified' && activity.user_name}
-                      </p>
-                      <p className="text-[9px] sm:text-[10px] text-[#64748b] font-medium tracking-wider">
-                        {activity.type === 'certification' && `A obtenu le badge ${activity.quiz_title}`}
-                        {activity.type === 'quiz_created' && `${activity.quiz_title} (${activity.quiz_category})`}
-                        {activity.type === 'user_registered' && `Nouvel étudiant inscrit: ${activity.user_email}`}
-                        {activity.type === 'quiz_attempt' && `Tentative: ${activity.quiz_title} - ${activity.passed ? 'Réussi' : 'Échoué'}`}
-                        {activity.type === 'password_reset' && `Demande de réinitialisation: ${activity.user_email}`}
-                        {activity.type === 'email_verified' && `Email vérifié: ${activity.user_email}`}
-                      </p>
+                    <div className="flex items-center gap-4 text-xs font-bold tabular-nums">
+                      <span className="text-[#94a3b8]">{q.attempts_count} essais</span>
+                      <span className="text-[#c4b5fd]">{q.certifications_count} certif.</span>
+                      <span className="text-emerald-400">{q.pass_rate}% réussite</span>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-[#64748b] text-[9px] sm:text-[10px] font-mono">{activity.time_ago}</p>
-                    {activity.type === 'certification' && (
-                      <p className="text-emerald-500 text-[9px] sm:text-[10px] font-bold uppercase mt-1">Score: {activity.score}%</p>
-                    )}
-                    {activity.type === 'quiz_attempt' && (
-                      <p className={cn(
-                        "text-[9px] sm:text-[10px] font-bold uppercase mt-1",
-                        activity.passed ? "text-emerald-500" : "text-red-500"
-                      )}>
-                        Score: {activity.score}%
-                      </p>
-                    )}
+                  <div className="h-2 bg-[#0a0f1d] rounded-full overflow-hidden border border-[#7c3aed15]">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#7c3aed] to-[#a855f7] rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, q.pass_rate))}%` }}
+                    />
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] rounded-xl sm:rounded-2xl p-4 sm:p-6 md:p-8 text-white relative overflow-hidden shadow-2xl">
-          <div className="absolute top-0 right-0 w-32 h-32 sm:w-48 sm:h-48 bg-white opacity-10 blur-[60px] sm:blur-[80px] -mr-16 -mt-16 sm:-mr-24 sm:-mt-24" />
-          <UserPlus size={28} className="text-white/20 mb-3 sm:mb-4" />
-          <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tighter uppercase leading-tight mb-2 sm:mb-3">Besoin de plus de quiz ?</h2>
-          <p className="text-white/80 text-xs sm:text-sm font-medium mb-4 sm:mb-6 leading-relaxed">Générez instantanément un nouveau parcours de certification avec notre outil de création assistée.</p>
-          <button 
-            onClick={() => navigate('/admin/quizzes')}
-            className="w-full py-2.5 sm:py-3 md:py-4 bg-white text-[#7c3aed] rounded-xl sm:rounded-2xl font-black uppercase tracking-widest text-[10px] sm:text-xs shadow-xl hover:-translate-y-1 transition-all active:scale-95"
+        {/* Global Success Rate & Quick CTA */}
+        <div className="space-y-6">
+          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase tracking-widest text-[#a78bfa]">
+                Taux de réussite global
+              </span>
+              <TrendingUp size={18} className="text-[#a78bfa]" />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-4xl font-black text-white tabular-nums">
+                {stats?.success_rate ?? 0}%
+              </span>
+              <span className="text-xs text-[#94a3b8]">des tentatives validées</span>
+            </div>
+            <div className="h-2.5 bg-[#0f172a] rounded-full overflow-hidden border border-[#7c3aed20]">
+              <div
+                className="h-full bg-gradient-to-r from-[#7c3aed] to-[#c084fc] rounded-full"
+                style={{ width: `${Math.min(100, Math.max(0, stats?.success_rate || 0))}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] rounded-2xl p-6 text-white shadow-2xl space-y-4">
+            <BookOpen size={26} className="text-white/80" />
+            <div>
+              <h2 className="text-xl font-black tracking-tight uppercase leading-tight">
+                Créer un nouvel examen
+              </h2>
+              <p className="text-white/85 text-xs sm:text-sm font-medium mt-1.5 leading-relaxed">
+                Configurez un quiz certifiant avec questions, durée limite et seuil de validation.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/quizzes?create=1')}
+              className="w-full py-3 bg-white text-[#6d28d9] rounded-xl font-black uppercase tracking-widest text-xs shadow-lg hover:bg-violet-50 transition-all active:scale-95"
+            >
+              Créer un Quiz
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Activity */}
+      <div className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-lg font-black text-white tracking-tight uppercase">Activité Récente</h2>
+            <p className="text-xs text-[#94a3b8] mt-0.5">
+              Derniers événements enregistrés sur la plateforme.
+            </p>
+          </div>
+          <Link
+            to="/admin/activity"
+            className="text-xs font-black text-[#a78bfa] uppercase tracking-widest hover:text-white px-4 py-2 bg-[#7c3aed15] border border-[#7c3aed25] rounded-xl w-fit transition-colors"
           >
-            Créer un Quiz
-          </button>
+            Voir tout
+          </Link>
+        </div>
+
+        <div className="space-y-3">
+          {recentActivity.length === 0 ? (
+            <div className="text-center py-8 text-sm text-[#64748b]">Aucune activité récente</div>
+          ) : (
+            recentActivity.slice(0, 4).map((activity: any, idx: number) => (
+              <div
+                key={`${activity.type}-${activity.id}-${idx}`}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#0f172a]/60 border border-[#7c3aed10] hover:border-[#7c3aed30] transition-all"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={cn(
+                      'w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0',
+                      activity.type === 'certification' && 'bg-gradient-to-br from-[#7c3aed] to-[#4f46e5]',
+                      activity.type === 'quiz_created' && 'bg-emerald-600',
+                      activity.type === 'user_registered' && 'bg-indigo-600',
+                      activity.type === 'quiz_attempt' && 'bg-amber-600',
+                      activity.type === 'password_reset' && 'bg-rose-600',
+                      activity.type === 'email_verified' && 'bg-violet-600'
+                    )}
+                  >
+                    {activity.type === 'certification' && <Award size={16} />}
+                    {activity.type === 'quiz_created' && <BookOpen size={16} />}
+                    {activity.type === 'user_registered' && <UserPlus size={16} />}
+                    {activity.type === 'quiz_attempt' && <CheckCircle size={16} />}
+                    {activity.type === 'password_reset' && <Key size={14} />}
+                    {activity.type === 'email_verified' && <Mail size={14} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-white text-sm truncate">
+                      {activity.type === 'quiz_created' ? 'Nouveau quiz créé' : activity.user_name}
+                    </p>
+                    <p className="text-xs text-[#94a3b8] truncate">
+                      {activity.type === 'certification' && `Attestation obtenue : ${activity.quiz_title}`}
+                      {activity.type === 'quiz_created' && `${activity.quiz_title} (${activity.quiz_category || 'Général'})`}
+                      {activity.type === 'user_registered' && `Inscription : ${activity.user_email}`}
+                      {activity.type === 'quiz_attempt' &&
+                        `Tentative sur ${activity.quiz_title} — ${activity.passed ? 'Réussi' : 'Échoué'}`}
+                      {activity.type === 'password_reset' && `Réinitialisation demandée : ${activity.user_email}`}
+                      {activity.type === 'email_verified' && `Email vérifié : ${activity.user_email}`}
+                    </p>
+                  </div>
+                </div>
+                <div className="sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                  <span className="text-[#94a3b8] text-xs font-mono">{activity.time_ago}</span>
+                  {(activity.type === 'certification' || activity.type === 'quiz_attempt') && (
+                    <span
+                      className={cn(
+                        'text-xs font-bold tabular-nums',
+                        activity.type === 'certification' || activity.passed
+                          ? 'text-emerald-400'
+                          : 'text-red-400'
+                      )}
+                    >
+                      Score : {activity.score}%
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
