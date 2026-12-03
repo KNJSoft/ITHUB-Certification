@@ -450,7 +450,10 @@ class ProfileView(APIView):
         )
         if serializer.is_valid():
             serializer.save()
-            return Response(serializer.data)
+            evaluate_and_unlock_badges(request.user)
+            request.user.refresh_from_db()
+            refreshed = UserProfileSerializer(request.user, context={'request': request})
+            return Response(refreshed.data)
         return Response(serializer.errors, status=400)
 
 

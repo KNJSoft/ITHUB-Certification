@@ -536,13 +536,82 @@ class PointTransaction(models.Model):
 
 
 class BadgeCriteriaType(models.TextChoices):
+    # 1. Évaluations & Parcours (9)
     ATTEMPTS_COUNT = 'attempts_count', 'Tentatives complétées'
+    UNIQUE_QUIZZES_ATTEMPTED = 'unique_quizzes_attempted', 'Quiz distincts explorés'
     QUIZZES_PASSED = 'quizzes_passed', 'Quiz réussis'
     CERTIFICATIONS_COUNT = 'certifications_count', 'Certifications obtenues'
-    POINTS_REACHED = 'points_reached', 'Points cumulés'
-    PERFECT_SCORE = 'perfect_score', 'Score parfait (100%)'
-    FEEDBACK_COUNT = 'feedback_count', 'Avis laissés'
+    QUIZ_SESSIONS_COMPLETED = 'quiz_sessions_completed', 'Sessions chronométrées terminées'
+    QUESTIONS_ANSWERED_TOTAL = 'questions_answered_total', 'Questions répondues au total'
+    FIRST_TRY_PASSES = 'first_try_passes', 'Réussites dès le 1er essai'
+    COMEBACK_PASSES = 'comeback_passes', 'Réussites après un échec'
+    MAX_SCORE_REACHED = 'max_score_reached', 'Meilleur score atteint (%)'
+
+    # 2. Précision & Excellence (7)
+    PERFECT_SCORE = 'perfect_score', 'Scores parfaits (100%)'
+    FIRST_TRY_PERFECT = 'first_try_perfect', '100% dès le 1er essai'
+    SCORE_90_PLUS = 'score_90_plus', 'Scores >= 90%'
+    SCORE_80_PLUS = 'score_80_plus', 'Scores >= 80%'
+    WIN_STREAK = 'win_streak', 'Série de réussites consécutives'
+    PERFECT_STREAK = 'perfect_streak', 'Série de 100% consécutifs'
+    PASS_RATE_PCT = 'pass_rate_pct', 'Taux de réussite global (%)'
+
+    # 3. Difficulté & Chrono (8)
+    EASY_QUIZZES_PASSED = 'easy_quizzes_passed', 'Quiz Faciles réussis'
+    MEDIUM_QUIZZES_PASSED = 'medium_quizzes_passed', 'Quiz Moyens réussis'
+    HARD_QUIZZES_PASSED = 'hard_quizzes_passed', 'Quiz Difficiles réussis'
+    HARD_PERFECT_SCORES = 'hard_perfect_scores', 'Scores 100% en niveau Difficile'
+    SPEEDRUN_PASSES = 'speedrun_passes', 'Speedrun (< 50% du temps)'
+    LIGHTNING_PASSES = 'lightning_passes', 'Éclair (< 5 min)'
+    CLUTCH_PASSES = 'clutch_passes', 'In extremis (< 2 min restantes)'
+    MARGIN_20_PASSES = 'margin_20_passes', 'Domination (seuil + 20%)'
+
+    # 4. Spécialisations Tech (12)
+    CATEGORIES_EXPLORED = 'categories_explored', 'Domaines tech explorés'
+    CATEGORIES_CERTIFIED = 'categories_certified', 'Domaines tech certifiés'
+    CAT_CLOUD_PASSED = 'cat_cloud_passed', 'Quiz Cloud réussis'
+    CAT_DEVOPS_PASSED = 'cat_devops_passed', 'Quiz DevOps réussis'
+    CAT_SECURITY_PASSED = 'cat_security_passed', 'Quiz Sécurité & Cyber réussis'
+    CAT_BACKEND_PASSED = 'cat_backend_passed', 'Quiz Backend réussis'
+    CAT_FRONTEND_PASSED = 'cat_frontend_passed', 'Quiz Frontend réussis'
+    CAT_DATA_AI_PASSED = 'cat_data_ai_passed', 'Quiz Data & IA réussis'
+    CAT_MOBILE_PASSED = 'cat_mobile_passed', 'Quiz Mobile réussis'
+    CAT_DATABASE_PASSED = 'cat_database_passed', 'Quiz Bases de données réussis'
+    CAT_NETWORK_PASSED = 'cat_network_passed', 'Quiz Réseaux réussis'
+    CAT_EMERGING_PASSED = 'cat_emerging_passed', 'Quiz Blockchain & IoT réussis'
+
+    # 5. Régularité & Rythme (6)
+    ACTIVE_DAYS_COUNT = 'active_days_count', 'Jours d’activité distincts'
+    DAILY_STREAK = 'daily_streak', 'Série de jours consécutifs'
+    EARLY_BIRD_ATTEMPTS = 'early_bird_attempts', 'Lève-tôt (05h-09h)'
+    NIGHT_OWL_ATTEMPTS = 'night_owl_attempts', 'Oiseau de nuit (22h-04h)'
+    WEEKEND_ATTEMPTS = 'weekend_attempts', 'Sessions du week-end'
+    ACCOUNT_SENIORITY_DAYS = 'account_seniority_days', 'Ancienneté sur IT HUB (jours)'
+
+    # 6. Communauté & Contribution (7)
+    FEEDBACK_COUNT = 'feedback_count', 'Avis publiés'
+    DETAILED_FEEDBACK_COUNT = 'detailed_feedback_count', 'Avis détaillés (>= 30 car.)'
+    FIVE_STAR_REVIEWS_GIVEN = 'five_star_reviews_given', 'Notes 5 étoiles attribuées'
     VOTES_COUNT = 'votes_count', 'Votes effectués'
+    WINNING_POLL_VOTES = 'winning_poll_votes', 'Votes sur thème en tête'
+    COMMUNITY_ACTIONS_TOTAL = 'community_actions_total', 'Actions communautaires cumulées'
+    UNIQUE_TRAINERS_PASSED = 'unique_trainers_passed', 'Formateurs Meet validés'
+
+    # 7. Classement & Prestige (6)
+    POINTS_REACHED = 'points_reached', 'Points cumulés'
+    QUIZ_POINTS_REACHED = 'quiz_points_reached', 'Points gagnés en quiz'
+    BONUS_POINTS_REACHED = 'bonus_points_reached', 'Points bonus & communauté'
+    BADGES_UNLOCKED_COUNT = 'badges_unlocked_count', 'Badges déjà débloqués'
+    IS_TOP_10_GLOBAL = 'is_top_10_global', 'Top 10 mondial atteint'
+    IS_TOP_3_GLOBAL = 'is_top_3_global', 'Podium mondial (Top 3)'
+    IS_TOP_3_COUNTRY = 'is_top_3_country', 'Top 3 national atteint'
+    IS_COUNTRY_CHAMPION = 'is_country_champion', '#1 de son pays'
+
+    # 8. Profil & Identité (3)
+    PROFILE_COMPLETED_PCT = 'profile_completed_pct', 'Profil complété (%)'
+    HAS_PROFILE_PHOTO = 'has_profile_photo', 'Photo de profil ajoutée'
+    HAS_CONFIRMED_COUNTRY = 'has_confirmed_country', 'Pays confirmé sur le profil'
+
 
 
 class Badge(models.Model):

@@ -1,36 +1,6 @@
-import { AttemptHistoryItem, BadgeCriteriaType, ThemeOptionItem } from '../api/types';
+import { AttemptHistoryItem, ThemeOptionItem } from '../api/types';
 
-export const BADGE_CRITERIA_LABELS: Record<BadgeCriteriaType, string> = {
-  attempts_count: 'Tentatives complétées',
-  quizzes_passed: 'Quiz réussis',
-  certifications_count: 'Certifications obtenues',
-  points_reached: 'Points cumulés',
-  perfect_score: 'Scores parfaits (100%)',
-  feedback_count: 'Avis sur les quiz',
-  votes_count: 'Votes sur les thèmes',
-};
-
-export function formatBadgeRule(criteriaType: BadgeCriteriaType, threshold: number): string {
-  const safeThreshold = Math.max(1, threshold);
-  switch (criteriaType) {
-    case 'attempts_count':
-      return `${safeThreshold} tentative${safeThreshold > 1 ? 's' : ''} de quiz`;
-    case 'quizzes_passed':
-      return `${safeThreshold} quiz réussi${safeThreshold > 1 ? 's' : ''}`;
-    case 'certifications_count':
-      return `${safeThreshold} certification${safeThreshold > 1 ? 's' : ''}`;
-    case 'points_reached':
-      return `${safeThreshold} points cumulés`;
-    case 'perfect_score':
-      return `${safeThreshold} score${safeThreshold > 1 ? 's' : ''} parfait${safeThreshold > 1 ? 's' : ''} (100%)`;
-    case 'feedback_count':
-      return `${safeThreshold} avis publié${safeThreshold > 1 ? 's' : ''}`;
-    case 'votes_count':
-      return `${safeThreshold} vote${safeThreshold > 1 ? 's' : ''} communautaire${safeThreshold > 1 ? 's' : ''}`;
-    default:
-      return `${safeThreshold} objectif(s)`;
-  }
-}
+export { BADGE_CRITERIA_LABELS, formatBadgeRule } from './badgeCriteria';
 
 export function validateThemePollInput(input: {
   title: string;
