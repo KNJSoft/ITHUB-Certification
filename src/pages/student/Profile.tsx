@@ -201,16 +201,13 @@ export const Profile: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d4ed8]/30 via-[#172554]/60 to-[#0b1222] border border-[#3b82f6]/35 p-6 sm:p-8 shadow-xl shadow-[#020617]/35">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1d38] via-[#0c162b] to-[#08101e] border border-[#1e293b] p-6 sm:p-8 shadow-xl shadow-[#020617]/40">
         <AnimatedBubbles variant="hero" accent="blue" />
         <div className="relative space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#93c5fd]">
-            <Sparkles size={14} className="text-[#38bdf8]" />
-            <span>Identité & Préférences</span>
-          </div>
+          <p className="text-xs font-medium text-[#38bdf8]">Espace personnel</p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f8fafc]">Mon profil</h1>
           <p className="text-sm sm:text-base text-[#cbd5e1]">
-            Consultez vos coordonnées utilisées sur vos certificats et sécurisez votre compte.
+            Consultez les informations utilisées sur vos attestations et gérez la sécurité de votre compte.
           </p>
         </div>
       </header>
@@ -231,7 +228,7 @@ export const Profile: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <aside className="lg:col-span-4 space-y-6">
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-6 flex flex-col items-center text-center shadow-lg shadow-[#020617]/30">
+          <div className="relative overflow-hidden bg-[#0e1729] border border-[#1e293b] rounded-2xl p-6 flex flex-col items-center text-center">
             <AnimatedBubbles variant="card" accent="blue" />
 
             <div className="relative flex flex-col items-center w-full">
@@ -295,7 +292,7 @@ export const Profile: React.FC = () => {
             </div>
           </div>
 
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-5 space-y-4">
+          <div className="relative overflow-hidden bg-[#0e1729] border border-[#1e293b] rounded-2xl p-5 space-y-4">
             <AnimatedBubbles variant="subtle" accent="cyan" />
             <div className="relative flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#f8fafc] flex items-center gap-2">
@@ -349,7 +346,7 @@ export const Profile: React.FC = () => {
         <div className="lg:col-span-8 space-y-6">
           <section
             aria-labelledby="account-info-heading"
-            className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-6 sm:p-7"
+            className="relative overflow-hidden bg-[#0e1729] border border-[#1e293b] rounded-2xl p-6 sm:p-7"
           >
             <AnimatedBubbles variant="subtle" accent="blue" />
             <div className="relative flex items-center justify-between gap-4 pb-5 border-b border-[#334155]/60">
@@ -507,7 +504,7 @@ export const Profile: React.FC = () => {
           {/* Security / Password Section */}
           <section
             aria-labelledby="security-heading"
-            className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-6 sm:p-7"
+            className="relative overflow-hidden bg-[#0e1729] border border-[#1e293b] rounded-2xl p-6 sm:p-7"
           >
             <div className="relative flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">

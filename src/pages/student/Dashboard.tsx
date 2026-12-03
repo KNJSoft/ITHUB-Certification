@@ -15,21 +15,21 @@ import {
   BookOpen,
   Award,
   ArrowUpRight,
-  History,
   CheckCircle2,
   XCircle,
-  Trophy,
   Vote,
-  TrendingUp,
   Clock,
-  Sparkles,
-  Zap,
-  Target,
-  MapPin,
+  GraduationCap,
+  Code2,
+  Cloud,
+  Shield,
+  Terminal,
+  Cpu,
+  Layers,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import {
-  computeStudentStats,
+  canStudentStartQuiz,
   filterStudentQuizzes,
   getRemainingAttempts,
   isQuizExpired,
@@ -37,16 +37,36 @@ import {
   normalizeApiList,
   QuizFilterMode,
 } from '../../utils/studentStats';
-import { buildStudentScoreSeries, formatPollCountdown } from '../../utils/communityStats';
+import { formatPollCountdown } from '../../utils/communityStats';
 import { formatCountryDisplay } from '../../utils/countries';
-import { TrendAreaChart, DonutProgressChart } from '../../components/charts/StatsCharts';
 import { AnimatedBubbles } from '../../components/AnimatedBubbles';
+import heroLearningImg from '../../assets/images/hero_tech_community_1796285210366.jpg';
 
 const DIFFICULTY_LABELS: Record<string, string> = {
   easy: 'Débutant',
   medium: 'Intermédiaire',
   hard: 'Avancé',
 };
+
+function getCategoryVisual(category?: string) {
+  const lower = (category || '').toLowerCase();
+  if (lower.includes('cloud') || lower.includes('aws') || lower.includes('azure')) {
+    return { Icon: Cloud, gradient: 'from-[#0284c7]/25 via-[#172554]/50 to-[#0f172a]' };
+  }
+  if (lower.includes('sec') || lower.includes('cyber') || lower.includes('réseau')) {
+    return { Icon: Shield, gradient: 'from-[#2563eb]/25 via-[#1e1b4b]/50 to-[#0f172a]' };
+  }
+  if (lower.includes('linux') || lower.includes('devops') || lower.includes('sys')) {
+    return { Icon: Terminal, gradient: 'from-[#0ea5e9]/25 via-[#172554]/50 to-[#0f172a]' };
+  }
+  if (lower.includes('ia') || lower.includes('data') || lower.includes('ml')) {
+    return { Icon: Cpu, gradient: 'from-[#38bdf8]/25 via-[#1e3a8a]/45 to-[#0f172a]' };
+  }
+  if (lower.includes('archi') || lower.includes('design')) {
+    return { Icon: Layers, gradient: 'from-[#2563eb]/25 via-[#0f172a] to-[#0f172a]' };
+  }
+  return { Icon: Code2, gradient: 'from-[#2563eb]/25 via-[#172554]/50 to-[#0f172a]' };
+}
 
 export const Dashboard: React.FC = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -56,6 +76,7 @@ export const Dashboard: React.FC = () => {
   const [polls, setPolls] = useState<ThemePollItem[]>([]);
   const [votingOptionKey, setVotingOptionKey] = useState<string | null>(null);
   const [showAllAttempts, setShowAllAttempts] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -90,7 +111,7 @@ export const Dashboard: React.FC = () => {
         setPolls(Array.isArray(pollsData) ? pollsData : []);
       } catch (err: any) {
         if (!active) return;
-        setError(err.message || 'Erreur lors de la récupération des quiz');
+        setError(err.message || 'Erreur lors de la récupération des modules');
       } finally {
         if (active) setLoading(false);
       }
@@ -101,19 +122,14 @@ export const Dashboard: React.FC = () => {
     };
   }, [updateUser]);
 
-  const stats = useMemo(
-    () => computeStudentStats(quizzes, certifications),
-    [quizzes, certifications],
-  );
-
-  const scoreSeries = useMemo(
-    () => buildStudentScoreSeries(attempts).map((pt) => ({ label: pt.label, primary: pt.value })),
-    [attempts],
-  );
-
   const featuredOpenPoll = useMemo(
     () => polls.find((p) => p.is_open && p.options.length >= 2) || polls[0] || null,
     [polls],
+  );
+
+  const nextAvailableQuiz = useMemo(
+    () => quizzes.find((q) => canStudentStartQuiz(q, new Date(), certifications, attempts)) || null,
+    [quizzes, certifications, attempts],
   );
 
   const handleQuickVote = async (pollId: string, optionId: string) => {
@@ -130,7 +146,7 @@ export const Dashboard: React.FC = () => {
         );
       }
     } catch {
-      // Full error handling lives on Community page
+      // Full error feedback lives on Community page
     } finally {
       setVotingOptionKey(null);
     }
@@ -142,22 +158,17 @@ export const Dashboard: React.FC = () => {
   );
 
   const visibleAttempts = useMemo(
-    () => (showAllAttempts ? attempts : attempts.slice(0, 6)),
+    () => (showAllAttempts ? attempts : attempts.slice(0, 4)),
     [attempts, showAllAttempts],
   );
 
   if (loading) {
     return (
-      <div className="space-y-8" aria-busy="true" aria-label="Chargement du tableau de bord">
-        <div className="h-44 bg-[#1e293b]/70 border border-[#334155]/60 rounded-3xl animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="h-32 bg-[#1e293b]/60 border border-[#334155]/50 rounded-2xl animate-pulse" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      <div className="space-y-10" aria-busy="true" aria-label="Chargement de votre espace d'apprentissage">
+        <div className="h-64 bg-[#111c32] border border-[#1e293b] rounded-3xl animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {[0, 1, 2].map((idx) => (
-            <div key={idx} className="h-64 bg-[#1e293b]/60 border border-[#334155]/50 rounded-2xl animate-pulse" />
+            <div key={idx} className="h-64 bg-[#111c32] border border-[#1e293b] rounded-2xl animate-pulse" />
           ))}
         </div>
       </div>
@@ -174,278 +185,146 @@ export const Dashboard: React.FC = () => {
     );
   }
 
-  const firstName = user?.first_name?.trim().split(' ')[0] || 'Étudiant';
+  const firstName = user?.first_name?.trim().split(' ')[0] || 'Apprenant';
   const pointsTotal = leaderboard?.me?.points ?? user?.points ?? 0;
   const globalRank = leaderboard?.me?.global_rank;
-
-  const statItems = [
-    {
-      label: 'Évaluations actives',
-      value: stats.availableCount,
-      detail: `sur ${stats.totalQuizzes} au total`,
-      icon: Zap,
-      accent: 'blue' as const,
-      iconColor: 'text-[#60a5fa] bg-[#2563eb]/15 border-[#3b82f6]/30',
-    },
-    {
-      label: 'Tentatives effectuées',
-      value: Math.max(stats.totalAttempts, attempts.length),
-      detail: `${stats.attemptedQuizzesCount} quiz entamés`,
-      icon: Target,
-      accent: 'cyan' as const,
-      iconColor: 'text-[#38bdf8] bg-[#0284c7]/15 border-[#38bdf8]/30',
-    },
-    {
-      label: 'Certifications obtenues',
-      value: stats.certificationsCount,
-      detail: 'attestations officielles',
-      icon: Award,
-      accent: 'emerald' as const,
-      iconColor: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
-    },
-    {
-      label: 'Taux de validation',
-      value: `${stats.certificationRate}%`,
-      detail: 'parcours complétés',
-      icon: TrendingUp,
-      accent: 'amber' as const,
-      iconColor: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
-    },
-  ];
+  const unlockedBadgesCount = leaderboard?.me?.unlocked_badges_count ?? user?.badges_count ?? 0;
 
   const filterTabs: Array<{ id: QuizFilterMode; label: string }> = [
     { id: 'all', label: 'Tous' },
-    { id: 'available', label: 'Disponibles' },
+    { id: 'available', label: 'À passer' },
     { id: 'completed', label: 'Déjà tentés' },
   ];
 
   return (
-    <div className="space-y-10">
-      {/* Welcoming Hero Card with Animated Bubbles */}
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d4ed8]/35 via-[#172554]/65 to-[#0b1222] border border-[#3b82f6]/35 p-6 sm:p-8 shadow-xl shadow-[#020617]/40">
+    <div className="space-y-12">
+      {/* Welcoming Educational Split Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1d38] via-[#0c162b] to-[#08101e] border border-[#1e293b] shadow-2xl shadow-[#020617]/50">
         <AnimatedBubbles variant="hero" accent="blue" />
 
-        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#93c5fd]">
-              <span className="inline-flex items-center gap-1.5">
-                <Sparkles size={14} className="text-[#38bdf8]" />
-                <span>Espace d&apos;apprentissage IT HUB</span>
-              </span>
-              {user?.country && (
-                <>
-                  <span aria-hidden="true" className="text-[#475569]">·</span>
-                  <span className="inline-flex items-center gap-1 text-[#cbd5e1]">
-                    <MapPin size={12} className="text-[#60a5fa]" />
-                    {formatCountryDisplay(user.country, user.country_code)}
-                  </span>
-                </>
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-between gap-6">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#93c5fd]">
+                <span>Académie IT HUB</span>
+                {user?.country && (
+                  <>
+                    <span aria-hidden="true" className="text-[#475569]">·</span>
+                    <span className="text-[#cbd5e1]">
+                      {formatCountryDisplay(user.country, user.country_code)}
+                    </span>
+                  </>
+                )}
+                {globalRank ? (
+                  <>
+                    <span aria-hidden="true" className="text-[#475569]">·</span>
+                    <span className="font-mono tabular-nums text-[#38bdf8]">Rang #{globalRank}</span>
+                  </>
+                ) : null}
+              </div>
+
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#f8fafc] leading-[1.15] text-balance max-w-2xl">
+                Bonjour {firstName}, prêt pour votre prochain défi tech ?
+              </h1>
+
+              <p className="text-sm sm:text-base text-[#cbd5e1] leading-relaxed max-w-xl">
+                Prolongez vos sessions Meet avec des évaluations ciblées, suivez votre progression et obtenez des attestations officielles vérifiables par QR code.
+              </p>
+
+              {/* Clean Unboxed Learning Summary */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-[#94a3b8] pt-1">
+                <span className="whitespace-nowrap">
+                  <strong className="font-mono tabular-nums text-[#f8fafc]">{pointsTotal}</strong> pts
+                </span>
+                <span aria-hidden="true" className="text-[#475569]">·</span>
+                <span className="whitespace-nowrap">
+                  <strong className="font-mono tabular-nums text-[#f8fafc]">{certifications.length}</strong>{' '}
+                  {certifications.length > 1 ? 'certificats' : 'certificat'}
+                </span>
+                <span aria-hidden="true" className="text-[#475569]">·</span>
+                <span className="whitespace-nowrap">
+                  <strong className="font-mono tabular-nums text-[#f8fafc]">{unlockedBadgesCount}</strong>{' '}
+                  {unlockedBadgesCount > 1 ? 'badges' : 'badge'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              {nextAvailableQuiz ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/app/quiz/${nextAvailableQuiz.id}`)}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors shadow-lg shadow-[#2563eb]/25 whitespace-nowrap shrink-0"
+                >
+                  <Play size={15} fill="currentColor" className="shrink-0" />
+                  <span className="max-w-[260px] sm:max-w-md truncate">Passer : {nextAvailableQuiz.title}</span>
+                </button>
+              ) : (
+                <a
+                  href="#parcours-evaluations"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors shadow-lg shadow-[#2563eb]/25 whitespace-nowrap shrink-0"
+                >
+                  <GraduationCap size={16} />
+                  <span>Explorer les modules</span>
+                </a>
+              )}
+
+              {certifications.length > 0 ? (
+                <Link
+                  to="/app/certifications"
+                  className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold text-[#cbd5e1] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Award size={16} className="text-[#38bdf8]" />
+                  <span>Mes certificats ({certifications.length})</span>
+                  <ArrowUpRight size={14} className="text-[#64748b]" />
+                </Link>
+              ) : (
+                <Link
+                  to="/app/community"
+                  className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold text-[#cbd5e1] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Vote size={16} className="text-[#38bdf8]" />
+                  <span>Thèmes des prochains Meet</span>
+                  <ArrowUpRight size={14} className="text-[#64748b]" />
+                </Link>
               )}
             </div>
-
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#f8fafc] text-balance">
-              Bonjour {firstName}, prêt pour votre prochaine certification ?
-            </h1>
-
-            <p className="text-sm sm:text-base text-[#cbd5e1] leading-relaxed">
-              Validez vos compétences après nos sessions Meet, cumulez{' '}
-              <span className="font-mono font-bold text-[#38bdf8] tabular-nums">{pointsTotal} pts</span>
-              {globalRank ? (
-                <>
-                  {' '}
-                  (rang mondial <span className="font-mono font-bold text-white tabular-nums">#{globalRank}</span>)
-                </>
-              ) : null}{' '}
-              et décrochez vos attestations vérifiables.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <a
-              href="#quiz-catalogue"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-all shadow-lg shadow-[#2563eb]/30 whitespace-nowrap"
-            >
-              <Play size={14} fill="currentColor" />
-              <span>Explorer les quiz</span>
-            </a>
-
-            {certifications.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => navigate('/app/certifications')}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#0b1222]/80 hover:bg-[#1e293b] border border-[#3b82f6]/35 text-sm font-semibold text-[#f8fafc] transition-colors whitespace-nowrap"
-              >
-                <Award size={16} className="text-[#60a5fa]" />
-                <span>Mes certificats ({certifications.length})</span>
-                <ArrowUpRight size={15} className="text-[#94a3b8]" />
-              </button>
-            ) : (
-              <Link
-                to="/app/community"
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#0b1222]/80 hover:bg-[#1e293b] border border-[#3b82f6]/35 text-sm font-semibold text-[#f8fafc] transition-colors whitespace-nowrap"
-              >
-                <Trophy size={16} className="text-[#38bdf8]" />
-                <span>Communauté & Votes</span>
-                <ArrowUpRight size={15} className="text-[#94a3b8]" />
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* KPI Strip with Animated Bubbles */}
-      <section aria-label="Indicateurs de progression" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {statItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={item.label}
-              className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 hover:border-[#3b82f6]/50 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 shadow-lg shadow-[#020617]/30"
-            >
-              <AnimatedBubbles variant="subtle" accent={item.accent} />
-
-              <div className="relative flex items-start justify-between gap-3">
-                <p className="text-xs font-semibold text-[#94a3b8] leading-snug">{item.label}</p>
-                <div className={cn('w-9 h-9 rounded-xl border flex items-center justify-center shrink-0', item.iconColor)}>
-                  <Icon size={17} />
+          <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full p-4 lg:p-6 flex items-stretch">
+            <div className="relative w-full h-full rounded-2xl overflow-hidden border border-[#2563eb]/25 bg-[#0b152a]">
+              {!heroImgFailed ? (
+                <img
+                  src={heroLearningImg}
+                  alt="Communauté technique et parcours de certification IT HUB"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full min-h-[220px] bg-gradient-to-br from-[#1d4ed8]/30 via-[#0f172a] to-[#08101e] flex flex-col items-center justify-center p-6 text-center gap-3">
+                  <GraduationCap size={42} className="text-[#38bdf8]" />
+                  <p className="text-sm font-semibold text-[#e2e8f0]">Apprendre, pratiquer & certifier</p>
                 </div>
-              </div>
-
-              <div className="relative">
-                <p className="text-2xl sm:text-3xl font-extrabold text-[#f8fafc] font-mono tabular-nums tracking-tight">
-                  {item.value}
-                </p>
-                <p className="text-xs text-[#94a3b8] mt-1">{item.detail}</p>
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Graphical Progression & Community Quick Vote */}
-      <section aria-label="Graphique de progression et communauté" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="relative overflow-hidden lg:col-span-7 bg-gradient-to-br from-[#1e293b]/90 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-5 sm:p-6 space-y-4">
-          <AnimatedBubbles variant="subtle" accent="blue" />
-          <div className="relative flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-[#f8fafc] flex items-center gap-2">
-                <TrendingUp size={17} className="text-[#38bdf8]" />
-                <span>Évolution de vos scores</span>
-              </h2>
-              <p className="text-xs text-[#94a3b8] mt-0.5">
-                Courbe de performance sur vos dernières évaluations passées.
-              </p>
-            </div>
-            <Link
-              to="/app/community"
-              className="text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <span>Classement</span>
-              <ArrowUpRight size={13} />
-            </Link>
-          </div>
-          <div className="relative">
-            <TrendAreaChart
-              items={scoreSeries}
-              primaryLabel="Score obtenu (%)"
-              accentColor="#2563eb"
-              fixedMax={100}
-              unitSuffix="%"
-              emptyMessage="Passez votre premier quiz pour visualiser votre courbe de progression."
-            />
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/80 hover:border-[#3b82f6]/50 rounded-2xl p-5 space-y-4 transition-colors">
-            <AnimatedBubbles variant="card" accent="cyan" />
-            <div className="relative flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#f8fafc] flex items-center gap-2">
-                <Trophy size={16} className="text-[#38bdf8]" />
-                <span>Points & Badges</span>
-              </h2>
-              <span className="font-mono text-xs font-bold text-[#93c5fd] bg-[#2563eb]/20 border border-[#3b82f6]/35 px-2.5 py-1 rounded-lg tabular-nums">
-                {leaderboard?.me?.points ?? 0} pts
-              </span>
-            </div>
-            <div className="relative">
-              <DonutProgressChart
-                percentage={
-                  leaderboard?.me?.total_badges_count
-                    ? Math.round(
-                        ((leaderboard.me.unlocked_badges_count || 0) / leaderboard.me.total_badges_count) * 100,
-                      )
-                    : 0
-                }
-                label={`${leaderboard?.me?.unlocked_badges_count ?? 0} / ${leaderboard?.me?.total_badges_count ?? 0} badges débloqués`}
-                sublabel={
-                  leaderboard?.me?.global_rank
-                    ? `Classement mondial : #${leaderboard.me.global_rank} sur ${leaderboard.me.total_students}`
-                    : 'Complétez des quiz pour grimper dans le classement.'
-                }
-                accentColor="#2563eb"
-                size={96}
+              )}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#08101e]/75 via-transparent to-transparent"
               />
             </div>
           </div>
-
-          {featuredOpenPoll && (
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#1e3a8a]/30 via-[#152036]/95 to-[#0b1222] border border-[#3b82f6]/40 rounded-2xl p-5 space-y-3">
-              <AnimatedBubbles variant="card" accent="blue" />
-              <div className="relative flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-[#f8fafc] flex items-center gap-2 truncate">
-                  <Vote size={16} className="text-[#60a5fa] shrink-0" />
-                  <span className="truncate">{featuredOpenPoll.title}</span>
-                </h2>
-                <span className="text-[11px] font-mono text-[#93c5fd] shrink-0 inline-flex items-center gap-1">
-                  <Clock size={11} />
-                  {formatPollCountdown(featuredOpenPoll.expiration_date)}
-                </span>
-              </div>
-              <div className="relative space-y-2">
-                {featuredOpenPoll.options.slice(0, 3).map((opt) => {
-                  const isVoted = featuredOpenPoll.user_voted_option_id === opt.id;
-                  const optId = opt.id || '';
-                  return (
-                    <button
-                      key={optId || opt.title}
-                      type="button"
-                      disabled={!featuredOpenPoll.is_open || !optId || votingOptionKey === `${featuredOpenPoll.id}:${optId}`}
-                      onClick={() => optId && handleQuickVote(featuredOpenPoll.id, optId)}
-                      className={cn(
-                        'w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors flex items-center justify-between gap-3',
-                        isVoted
-                          ? 'bg-[#2563eb]/25 border-[#38bdf8] text-white font-semibold'
-                          : 'bg-[#0b1222]/85 border-[#334155] text-[#cbd5e1] hover:border-[#3b82f6]/70',
-                      )}
-                    >
-                      <span className="truncate">{opt.title}</span>
-                      <span className="font-mono tabular-nums text-[11px] text-[#93c5fd] shrink-0">
-                        {opt.percentage ?? 0}%
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <Link
-                to="/app/community"
-                className="relative inline-flex items-center gap-1 text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd]"
-              >
-                <span>Voir tous les votes de thèmes</span>
-                <ArrowUpRight size={13} />
-              </Link>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* Catalogue des évaluations */}
-      <section id="quiz-catalogue" aria-label="Évaluations disponibles" className="space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#1e293b]">
+      {/* Main Educational Modules & Assessments Catalog */}
+      <section id="parcours-evaluations" aria-label="Parcours et évaluations" className="space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[#1e293b]">
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#f8fafc]">Évaluations disponibles</h2>
-            <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
-              Sélectionnez une certification pour démarrer votre session chronométrée.
+            <h2 className="text-xl sm:text-2xl font-bold text-[#f8fafc] tracking-tight">
+              Parcours & Évaluations
+            </h2>
+            <p className="text-sm text-[#94a3b8] mt-1">
+              Choisissez une thématique abordée lors de nos sessions Meet pour valider vos acquis.
             </p>
           </div>
 
@@ -458,19 +337,19 @@ export const Dashboard: React.FC = () => {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher un quiz..."
-                className="w-full sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222] border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
+                placeholder="Rechercher un thème..."
+                className="w-full sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1324] border border-[#1e293b] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
               />
             </div>
 
-            <div className="inline-flex items-center p-1 bg-[#0b1222] border border-[#334155]/80 rounded-xl self-start sm:self-auto">
+            <div className="inline-flex items-center p-1 bg-[#0b1324] border border-[#1e293b] rounded-xl self-start sm:self-auto">
               {filterTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setFilterMode(tab.id)}
                   className={cn(
-                    'px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0',
+                    'px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0',
                     filterMode === tab.id
                       ? 'bg-[#2563eb] text-white'
                       : 'text-[#94a3b8] hover:text-[#f8fafc]',
@@ -484,17 +363,17 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {filteredQuizzes.length === 0 ? (
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/70 to-[#0b1222] border border-[#334155]/70 rounded-2xl py-16 px-6 text-center">
+          <div className="relative overflow-hidden bg-[#0f172a] border border-[#1e293b] rounded-2xl py-14 px-6 text-center">
             <AnimatedBubbles variant="subtle" accent="blue" />
-            <div className="relative">
-              <BookOpen size={32} className="text-[#60a5fa] mx-auto mb-3" />
+            <div className="relative max-w-md mx-auto space-y-2">
+              <BookOpen size={30} className="text-[#60a5fa] mx-auto mb-2" />
               <h3 className="text-base font-semibold text-[#f8fafc]">
-                {quizzes.length === 0 ? 'Aucune évaluation disponible' : 'Aucun résultat pour cette recherche'}
+                {quizzes.length === 0 ? 'Aucune évaluation ouverte pour le moment' : 'Aucun module trouvé'}
               </h3>
-              <p className="text-sm text-[#94a3b8] mt-1 max-w-md mx-auto">
+              <p className="text-sm text-[#94a3b8]">
                 {quizzes.length === 0
-                  ? 'De nouvelles certifications seront publiées prochainement par votre formateur.'
-                  : 'Essayez un autre mot-clé ou réinitialisez les filtres.'}
+                  ? 'De nouveaux quiz seront publiés après la prochaine session Meet.'
+                  : 'Modifiez votre recherche ou affichez toutes les thématiques.'}
               </p>
               {(searchQuery || filterMode !== 'all') && (
                 <button
@@ -503,15 +382,15 @@ export const Dashboard: React.FC = () => {
                     setSearchQuery('');
                     setFilterMode('all');
                   }}
-                  className="mt-5 px-4 py-2 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+                  className="mt-4 px-4 py-2 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
                 >
-                  Afficher toutes les évaluations
+                  Tout afficher
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {filteredQuizzes.map((quiz) => {
               const expired = !quiz.is_active || isQuizExpired(quiz.expiration_date);
               const hasPassed = isQuizPassed(quiz, certifications, attempts);
@@ -520,98 +399,104 @@ export const Dashboard: React.FC = () => {
               const questionsCount = quiz.questions_count ?? quiz.questions?.length ?? 0;
               const difficultyLabel = DIFFICULTY_LABELS[quiz.difficulty] || quiz.difficulty || 'Standard';
               const isCertified = hasPassed || certifications.some((cert) => cert.quiz === quiz.id);
+              const { Icon: CategoryIcon, gradient } = getCategoryVisual(quiz.category);
 
               return (
                 <article
                   key={quiz.id}
                   className={cn(
-                    'relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all duration-200 shadow-lg shadow-[#020617]/30',
+                    'relative overflow-hidden bg-[#0e1729] border rounded-2xl flex flex-col justify-between transition-all duration-200',
                     expired
-                      ? 'border-[#334155]/50 opacity-75'
+                      ? 'border-[#1e293b] opacity-75'
                       : isCertified
-                        ? 'border-emerald-500/40 hover:border-emerald-400/70 hover:-translate-y-0.5'
-                        : 'border-[#334155]/85 hover:border-[#3b82f6]/65 hover:-translate-y-0.5',
+                        ? 'border-emerald-500/35 hover:border-emerald-400/60 hover:-translate-y-0.5'
+                        : 'border-[#1e293b] hover:border-[#3b82f6]/55 hover:-translate-y-0.5',
                   )}
                 >
-                  {!expired && (
-                    <AnimatedBubbles variant="card" accent={isCertified ? 'emerald' : 'blue'} />
-                  )}
+                  {/* Clean Course Visual Header Band */}
+                  <div className={cn('relative px-6 pt-5 pb-4 bg-gradient-to-br border-b border-[#1e293b]/80', gradient)}>
+                    <AnimatedBubbles variant="subtle" accent={isCertified ? 'emerald' : 'blue'} />
 
-                  <div className="relative space-y-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#94a3b8]">
-                      <div className="flex items-center gap-2 min-w-0 truncate">
-                        <span className="font-semibold text-[#60a5fa] truncate">{quiz.category || 'Général'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{difficultyLabel}</span>
+                    <div className="relative flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs text-[#cbd5e1] min-w-0 truncate">
+                        <CategoryIcon size={15} className="text-[#38bdf8] shrink-0" />
+                        <span className="font-semibold text-[#93c5fd] truncate">
+                          {quiz.category || 'Technologie'}
+                        </span>
+                        <span aria-hidden="true" className="text-[#64748b]">·</span>
+                        <span className="text-[#94a3b8]">{difficultyLabel}</span>
                       </div>
-                      {isCertified ? (
-                        <span className="text-emerald-400 font-semibold whitespace-nowrap shrink-0">Certifié</span>
-                      ) : expired ? (
-                        <span className="text-red-400 font-semibold whitespace-nowrap shrink-0">Expiré</span>
-                      ) : null}
-                    </div>
 
-                    <div>
-                      <h3 className="text-lg font-bold text-[#f8fafc] leading-snug line-clamp-2">
-                        {quiz.title}
-                      </h3>
-                      <p className="text-sm text-[#94a3b8] leading-relaxed mt-1.5 line-clamp-2">
-                        {quiz.description || 'Évaluation de compétences avec attestation officielle IT HUB.'}
-                      </p>
+                      {isCertified ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 whitespace-nowrap shrink-0">
+                          <CheckCircle2 size={13} />
+                          <span>Certifié</span>
+                        </span>
+                      ) : expired ? (
+                        <span className="text-xs font-semibold text-red-400 whitespace-nowrap shrink-0">
+                          Clôturé
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 
-                  <div className="relative space-y-4 pt-4 border-t border-[#334155]/60">
-                    <dl className="grid grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <dt className="text-[#94a3b8]">Questions</dt>
-                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
-                          {questionsCount || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[#94a3b8]">Durée</dt>
-                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
-                          {quiz.timer_minutes} min
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[#94a3b8]">Essais rest.</dt>
-                        <dd className="font-mono tabular-nums font-semibold text-[#f8fafc] mt-0.5">
-                          {hasPassed ? 'Validé' : `${attemptsRemaining}/${quiz.max_attempts}`}
-                        </dd>
-                      </div>
-                    </dl>
+                  {/* Body */}
+                  <div className="relative p-6 flex-1 flex flex-col justify-between gap-5">
+                    <div className="space-y-2">
+                      <h3 className="text-lg font-bold text-[#f8fafc] leading-snug line-clamp-2">
+                        {quiz.title}
+                      </h3>
+                      <p className="text-sm text-[#94a3b8] leading-relaxed line-clamp-2">
+                        {quiz.description || 'Évaluation de compétences avec attestation officielle IT HUB.'}
+                      </p>
+                      {quiz.trainer_name && (
+                        <p className="text-xs text-[#64748b] pt-1">
+                          Session animée par <span className="text-[#cbd5e1] font-medium">{quiz.trainer_name}</span>
+                        </p>
+                      )}
+                    </div>
 
-                    <button
-                      type="button"
-                      disabled={!canStart}
-                      onClick={() => navigate(`/app/quiz/${quiz.id}`)}
-                      className={cn(
-                        'w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]',
-                        canStart
-                          ? 'bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-md shadow-[#2563eb]/25'
-                          : hasPassed
-                            ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 cursor-not-allowed'
-                            : 'bg-[#334155]/60 text-[#94a3b8] cursor-not-allowed',
-                      )}
-                    >
-                      {hasPassed ? (
-                        <>
-                          <CheckCircle2 size={15} />
-                          <span>Déjà validé</span>
-                        </>
-                      ) : expired ? (
-                        <span>Session clôturée</span>
-                      ) : attemptsRemaining === 0 ? (
-                        <span>Tentatives épuisées</span>
-                      ) : (
-                        <>
-                          <Play size={14} fill="currentColor" />
-                          <span>Lancer le quiz</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="space-y-4 pt-4 border-t border-[#1e293b]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#94a3b8] font-mono tabular-nums">
+                        <span>{questionsCount || '—'} questions</span>
+                        <span aria-hidden="true" className="text-[#334155]">·</span>
+                        <span>{quiz.timer_minutes} min</span>
+                        <span aria-hidden="true" className="text-[#334155]">·</span>
+                        <span className={hasPassed ? 'text-emerald-400 font-semibold' : 'text-[#e2e8f0]'}>
+                          {hasPassed ? 'Validé' : `${attemptsRemaining}/${quiz.max_attempts} essai(s)`}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canStart}
+                        onClick={() => navigate(`/app/quiz/${quiz.id}`)}
+                        className={cn(
+                          'w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]',
+                          canStart
+                            ? 'bg-[#2563eb] hover:bg-[#1d4ed8] text-white'
+                            : hasPassed
+                              ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 cursor-not-allowed'
+                              : 'bg-[#1e293b]/70 text-[#64748b] cursor-not-allowed',
+                        )}
+                      >
+                        {hasPassed ? (
+                          <>
+                            <CheckCircle2 size={15} />
+                            <span>Déjà validé</span>
+                          </>
+                        ) : expired ? (
+                          <span>Session clôturée</span>
+                        ) : attemptsRemaining === 0 ? (
+                          <span>Tentatives épuisées</span>
+                        ) : (
+                          <>
+                            <Play size={14} fill="currentColor" />
+                            <span>Commencer le quiz</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
@@ -620,101 +505,99 @@ export const Dashboard: React.FC = () => {
         )}
       </section>
 
-      {/* Historique des tentatives */}
-      <section aria-label="Historique des tentatives" className="space-y-4">
-        <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#1e293b]">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#f8fafc]">Historique des tentatives</h2>
-            <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
-              Consultez vos scores précédents et accédez au corrigé détaillé.
-            </p>
-          </div>
-          {attempts.length > 6 && (
-            <button
-              type="button"
-              onClick={() => setShowAllAttempts((prev) => !prev)}
-              className="text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] whitespace-nowrap shrink-0"
-            >
-              {showAllAttempts ? 'Afficher moins' : `Voir tout (${attempts.length})`}
-            </button>
-          )}
-        </div>
-
-        {attempts.length === 0 ? (
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/70 to-[#0b1222] border border-[#334155]/70 rounded-2xl py-10 px-6 text-center">
-            <AnimatedBubbles variant="subtle" accent="blue" />
-            <div className="relative">
-              <History size={28} className="text-[#60a5fa] mx-auto mb-2.5" />
-              <p className="text-sm font-semibold text-[#f8fafc]">Aucune tentative enregistrée</p>
-              <p className="text-xs text-[#94a3b8] mt-1">
-                Vos évaluations passées et leurs corrections détaillées apparaîtront ici.
-              </p>
+      {/* Bottom Row: Community Meet Topic Vote + Recent Learning Activity */}
+      <section aria-label="Vie de la communauté et dernières sessions" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Community Next Meet Topic Vote */}
+        <div className="lg:col-span-5 relative overflow-hidden bg-[#0e1729] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between gap-5">
+          <AnimatedBubbles variant="subtle" accent="cyan" />
+          <div className="relative space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-[#f8fafc] flex items-center gap-2">
+                <Vote size={17} className="text-[#38bdf8]" />
+                <span>Prochain thème Meet</span>
+              </h2>
+              {featuredOpenPoll && (
+                <span className="text-xs font-mono text-[#94a3b8] inline-flex items-center gap-1 shrink-0">
+                  <Clock size={12} />
+                  {formatPollCountdown(featuredOpenPoll.expiration_date)}
+                </span>
+              )}
             </div>
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden md:block bg-gradient-to-br from-[#1e293b]/85 to-[#0b1222] border border-[#334155]/80 rounded-2xl overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#334155]/70 text-xs font-medium text-[#94a3b8] bg-[#0b1222]/70">
-                    <th className="py-3.5 px-5">Évaluation</th>
-                    <th className="py-3.5 px-4">Date</th>
-                    <th className="py-3.5 px-4">Score</th>
-                    <th className="py-3.5 px-4">Statut</th>
-                    <th className="py-3.5 px-5 text-right">Correction</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#334155]/50 text-sm">
-                  {visibleAttempts.map((attempt) => {
-                    const formattedDate = new Date(attempt.attempt_date).toLocaleDateString('fr-FR', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    });
+
+            {featuredOpenPoll ? (
+              <>
+                <p className="text-sm font-semibold text-[#e2e8f0]">{featuredOpenPoll.title}</p>
+                <div className="space-y-2">
+                  {featuredOpenPoll.options.slice(0, 3).map((opt) => {
+                    const isVoted = featuredOpenPoll.user_voted_option_id === opt.id;
+                    const optId = opt.id || '';
                     return (
-                      <tr key={attempt.id} className="hover:bg-[#1e293b]/80 transition-colors">
-                        <td className="py-3.5 px-5 font-semibold text-[#f8fafc]">
-                          <div>{attempt.quiz_title}</div>
-                          {attempt.quiz_category && (
-                            <div className="text-xs font-normal text-[#94a3b8]">{attempt.quiz_category}</div>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#94a3b8]">
-                          {formattedDate}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums font-bold text-[#f8fafc]">
-                          {attempt.score}%
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap',
-                              attempt.passed ? 'text-emerald-400' : 'text-red-400',
-                            )}
-                          >
-                            {attempt.passed ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                            <span>{attempt.passed ? 'Validé' : 'Non validé'}</span>
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-5 text-right">
-                          <Link
-                            to={`/app/attempts/${attempt.id}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0b1222] hover:bg-[#2563eb] border border-[#334155] hover:border-[#2563eb] text-xs font-semibold text-[#f8fafc] transition-colors whitespace-nowrap"
-                          >
-                            <span>Voir la correction</span>
-                            <ArrowUpRight size={13} />
-                          </Link>
-                        </td>
-                      </tr>
+                      <button
+                        key={optId || opt.title}
+                        type="button"
+                        disabled={!featuredOpenPoll.is_open || !optId || votingOptionKey === `${featuredOpenPoll.id}:${optId}`}
+                        onClick={() => optId && handleQuickVote(featuredOpenPoll.id, optId)}
+                        className={cn(
+                          'w-full text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors flex items-center justify-between gap-3',
+                          isVoted
+                            ? 'bg-[#2563eb]/20 border-[#38bdf8] text-white font-semibold'
+                            : 'bg-[#08101e] border-[#1e293b] text-[#cbd5e1] hover:border-[#3b82f6]/60',
+                        )}
+                      >
+                        <span className="truncate">{opt.title}</span>
+                        <span className="font-mono tabular-nums text-[#93c5fd] shrink-0">
+                          {opt.percentage ?? 0}%
+                        </span>
+                      </button>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-[#94a3b8] leading-relaxed">
+                Aucun vote ouvert actuellement. Retrouvez le classement des membres et vos badges sur l&apos;espace communauté.
+              </p>
+            )}
+          </div>
 
-            {/* Mobile List */}
-            <div className="md:hidden space-y-3">
+          <Link
+            to="/app/community"
+            className="relative inline-flex items-center gap-1.5 text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] self-start"
+          >
+            <span>Accéder à la communauté & au classement</span>
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
+
+        {/* Recent Learning Activity (Clean List, No Heavy CRM Table) */}
+        <div className="lg:col-span-7 bg-[#0e1729] border border-[#1e293b] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#f8fafc]">Mes dernières évaluations</h2>
+              <p className="text-xs text-[#94a3b8] mt-0.5">
+                Accédez au corrigé détaillé de vos sessions récentes.
+              </p>
+            </div>
+            {attempts.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllAttempts((prev) => !prev)}
+                className="text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] whitespace-nowrap shrink-0"
+              >
+                {showAllAttempts ? 'Réduire' : `Tout voir (${attempts.length})`}
+              </button>
+            )}
+          </div>
+
+          {attempts.length === 0 ? (
+            <div className="py-10 text-center space-y-2 border-t border-[#1e293b]">
+              <p className="text-sm font-medium text-[#cbd5e1]">Aucune session terminée pour l&apos;instant</p>
+              <p className="text-xs text-[#94a3b8]">
+                Lancez un module ci-dessus pour retrouver ici vos scores et vos corrections.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#1e293b]">
               {visibleAttempts.map((attempt) => {
                 const formattedDate = new Date(attempt.attempt_date).toLocaleDateString('fr-FR', {
                   day: '2-digit',
@@ -722,45 +605,44 @@ export const Dashboard: React.FC = () => {
                   year: 'numeric',
                 });
                 return (
-                  <div
+                  <li
                     key={attempt.id}
-                    className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/90 to-[#0b1222] border border-[#334155]/80 rounded-2xl p-4 space-y-3"
+                    className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#f8fafc] truncate">{attempt.quiz_title}</p>
-                        <p className="text-xs font-mono tabular-nums text-[#94a3b8] mt-0.5">{formattedDate}</p>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold text-[#f8fafc] truncate">{attempt.quiz_title}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#94a3b8]">
+                        <span className="font-mono tabular-nums">{formattedDate}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums font-semibold text-[#e2e8f0]">
+                          {attempt.score}%
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 font-semibold',
+                            attempt.passed ? 'text-emerald-400' : 'text-red-400',
+                          )}
+                        >
+                          {attempt.passed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                          <span>{attempt.passed ? 'Validé' : 'Non validé'}</span>
+                        </span>
                       </div>
-                      <span className="font-mono tabular-nums font-bold text-sm text-[#f8fafc] shrink-0">
-                        {attempt.score}%
-                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-[#334155]/60">
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1.5 text-xs font-semibold',
-                          attempt.passed ? 'text-emerald-400' : 'text-red-400',
-                        )}
-                      >
-                        {attempt.passed ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                        <span>{attempt.passed ? 'Validé' : 'Non validé'}</span>
-                      </span>
-
-                      <Link
-                        to={`/app/attempts/${attempt.id}`}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0b1222] border border-[#334155] text-xs font-semibold text-[#f8fafc]"
-                      >
-                        <span>Voir la correction</span>
-                        <ArrowUpRight size={13} />
-                      </Link>
-                    </div>
-                  </div>
+                    <Link
+                      to={`/app/attempts/${attempt.id}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60a5fa] hover:text-[#93c5fd] whitespace-nowrap shrink-0 self-start sm:self-center"
+                    >
+                      <span>Voir le corrigé</span>
+                      <ArrowUpRight size={13} />
+                    </Link>
+                  </li>
                 );
               })}
-            </div>
-          </>
-        )}
+            </ul>
+          )}
+        </div>
       </section>
     </div>
   );

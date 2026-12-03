@@ -16,7 +16,6 @@ import {
   X,
   ExternalLink,
   Loader2,
-  Sparkles,
 } from 'lucide-react';
 import { AnimatedBubbles } from '../../components/AnimatedBubbles';
 
@@ -186,16 +185,13 @@ export const Certifications: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d4ed8]/30 via-[#172554]/60 to-[#0b1222] border border-[#3b82f6]/35 p-6 sm:p-8 shadow-xl shadow-[#020617]/35">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1d38] via-[#0c162b] to-[#08101e] border border-[#1e293b] p-6 sm:p-8 shadow-xl shadow-[#020617]/40">
         <AnimatedBubbles variant="hero" accent="blue" />
         <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#93c5fd]">
-              <Sparkles size={14} className="text-[#38bdf8]" />
-              <span>Attestations vérifiables</span>
-            </div>
+            <p className="text-xs font-medium text-[#38bdf8]">Attestations vérifiables</p>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f8fafc] text-balance">
-              Mes certifications
+              Mes certificats
             </h1>
             <p className="text-sm sm:text-base text-[#cbd5e1]">
               Retrouvez, prévisualisez et partagez vos attestations officielles délivrées par IT HUB.
@@ -213,7 +209,7 @@ export const Certifications: React.FC = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher..."
-                  className="w-48 sm:w-56 pl-9 pr-3.5 py-2 bg-[#0b1222]/90 border border-[#334155] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
+                  className="w-48 sm:w-56 pl-9 pr-3.5 py-2 bg-[#08101e] border border-[#1e293b] rounded-xl text-sm text-[#f8fafc] placeholder-[#64748b] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/60 focus:border-[#2563eb]"
                 />
               </div>
               <span className="text-xs font-mono tabular-nums text-[#93c5fd] whitespace-nowrap shrink-0">
@@ -270,7 +266,7 @@ export const Certifications: React.FC = () => {
             return (
               <article
                 key={cert.id}
-                className="relative overflow-hidden bg-gradient-to-br from-[#1e293b]/95 via-[#152036]/95 to-[#0b1222] border border-[#334155]/85 hover:border-[#3b82f6]/65 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all duration-200 hover:-translate-y-0.5 shadow-lg shadow-[#020617]/30"
+                className="relative overflow-hidden bg-[#0e1729] border border-[#1e293b] hover:border-[#3b82f6]/55 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all duration-200 hover:-translate-y-0.5"
               >
                 <AnimatedBubbles variant="card" accent="blue" />
                 <div className="relative flex items-start gap-4 sm:gap-5">
