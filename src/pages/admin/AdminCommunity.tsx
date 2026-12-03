@@ -24,6 +24,7 @@ import {
   MapPin,
   X,
   CheckCircle2,
+  PauseCircle,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -264,35 +265,34 @@ export const AdminCommunity: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="w-12 h-12 border-4 border-[#7c3aed] border-t-transparent rounded-full animate-spin" />
+      <div className="space-y-6" aria-busy="true" aria-label="Chargement communauté">
+        <div className="h-12 w-72 bg-[#161f33] rounded-lg animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="h-64 bg-[#0f1524] border border-[#1e293b] rounded-xl animate-pulse" />
+          <div className="h-64 bg-[#0f1524] border border-[#1e293b] rounded-xl animate-pulse" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#1e293b]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#7c3aed]/15 rounded-lg border border-[#7c3aed]/25">
-              <Vote className="text-[#a78bfa]" size={20} />
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
-              Communauté, Votes & Avis
-            </h1>
-          </div>
-          <p className="text-[#94a3b8] text-sm sm:text-base font-medium mt-1">
-            Pilotez les votes de prochains thèmes, suivez le classement par pays et analysez les retours étudiants.
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
+            Communauté, votes & avis
+          </h1>
+          <p className="text-[#94a3b8] text-sm mt-1">
+            Pilotez les votes de prochains thèmes Meet, suivez le classement par pays et analysez les retours étudiants.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex p-1 bg-[#0a0f1d] border border-[#7c3aed25] rounded-xl">
+          <div className="inline-flex p-1 bg-[#0f1524] border border-[#1e293b] rounded-xl">
             {(
               [
                 { id: 'polls', label: `Votes (${polls.length})`, icon: Vote },
-                { id: 'leaderboard', label: 'Classement & Pays', icon: Trophy },
+                { id: 'leaderboard', label: 'Classement & pays', icon: Trophy },
                 { id: 'feedback', label: `Avis (${feedbackData?.summary?.total_reviews ?? 0})`, icon: MessageSquare },
               ] as const
             ).map((t) => {
@@ -303,7 +303,7 @@ export const AdminCommunity: React.FC = () => {
                   type="button"
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    'inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-colors',
+                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
                     tab === t.id ? 'bg-[#7c3aed] text-white' : 'text-[#94a3b8] hover:text-white',
                   )}
                 >
@@ -318,23 +318,23 @@ export const AdminCommunity: React.FC = () => {
             <button
               type="button"
               onClick={openCreatePoll}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-[#7c3aed]/25"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-semibold text-sm shadow-md shadow-[#7c3aed]/20 whitespace-nowrap shrink-0"
             >
               <Plus size={15} />
-              <span>Nouveau Sondage</span>
+              <span>Nouveau sondage</span>
             </button>
           )}
         </div>
       </header>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+        <div role="alert" className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
           {error}
         </div>
       )}
 
       {banner && (
-        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+        <div role="status" className="bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
           <CheckCircle2 size={16} />
           <span>{banner}</span>
         </div>
@@ -344,16 +344,16 @@ export const AdminCommunity: React.FC = () => {
       {tab === 'polls' && (
         <div className="space-y-6">
           {polls.length === 0 ? (
-            <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-12 text-center space-y-3">
-              <Vote size={30} className="mx-auto text-[#a78bfa]" />
-              <h2 className="text-lg font-black text-white uppercase">Aucun vote créé</h2>
+            <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-12 text-center space-y-3">
+              <Vote size={28} className="mx-auto text-[#a78bfa]" />
+              <h2 className="text-base font-semibold text-[#f8fafc]">Aucun vote créé</h2>
               <p className="text-xs text-[#94a3b8] max-w-md mx-auto">
-                Créez un sondage avec au minimum 2 thèmes et une date d'expiration pour laisser la communauté voter.
+                Créez un sondage avec au minimum 2 thèmes et une date d&apos;expiration pour laisser la communauté voter.
               </p>
               <button
                 type="button"
                 onClick={openCreatePoll}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#7c3aed] text-white rounded-xl font-black text-xs uppercase tracking-widest"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-semibold text-xs"
               >
                 <Plus size={15} />
                 <span>Créer le premier vote</span>
@@ -364,29 +364,29 @@ export const AdminCommunity: React.FC = () => {
               {polls.map((poll) => (
                 <div
                   key={poll.id}
-                  className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-5"
+                  className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-5"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs">
                         <button
                           type="button"
                           onClick={() => handleTogglePoll(poll)}
                           className={cn(
-                            'px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border',
-                            poll.is_open
-                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                              : 'bg-slate-700/50 text-slate-300 border-slate-600/50',
+                            'inline-flex items-center gap-1 font-semibold',
+                            poll.is_open ? 'text-emerald-400' : 'text-[#94a3b8]',
                           )}
                         >
-                          {poll.is_open ? 'Ouvert' : poll.is_expired ? 'Expiré' : 'Inactif'}
+                          {poll.is_open ? <CheckCircle2 size={13} /> : <PauseCircle size={13} />}
+                          <span>{poll.is_open ? 'Ouvert' : poll.is_expired ? 'Expiré' : 'Inactif'}</span>
                         </button>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#a78bfa] font-semibold">
+                        <span aria-hidden="true" className="text-[#334155]">·</span>
+                        <span className="inline-flex items-center gap-1 text-[#a78bfa] font-mono tabular-nums">
                           <Clock size={12} />
                           {formatPollCountdown(poll.expiration_date)}
                         </span>
                       </div>
-                      <h3 className="text-lg font-black text-white">{poll.title}</h3>
+                      <h3 className="text-base font-bold text-[#f8fafc]">{poll.title}</h3>
                       {poll.description && (
                         <p className="text-xs text-[#94a3b8]">{poll.description}</p>
                       )}
@@ -397,7 +397,7 @@ export const AdminCommunity: React.FC = () => {
                         type="button"
                         onClick={() => openEditPoll(poll)}
                         aria-label={`Modifier ${poll.title}`}
-                        className="p-2 rounded-xl bg-[#0f172a] hover:bg-[#7c3aed] text-[#cbd5e1] hover:text-white border border-[#7c3aed20]"
+                        className="p-2 rounded-lg bg-[#080b14] hover:bg-[#7c3aed] text-[#cbd5e1] hover:text-white border border-[#1e293b]"
                       >
                         <Edit2 size={14} />
                       </button>
@@ -405,7 +405,7 @@ export const AdminCommunity: React.FC = () => {
                         type="button"
                         onClick={() => setPollToDelete(poll)}
                         aria-label={`Supprimer ${poll.title}`}
-                        className="p-2 rounded-xl bg-[#0f172a] hover:bg-red-600 text-[#94a3b8] hover:text-white border border-[#7c3aed20]"
+                        className="p-2 rounded-lg bg-[#080b14] hover:bg-red-600 text-[#94a3b8] hover:text-white border border-[#1e293b]"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -424,9 +424,9 @@ export const AdminCommunity: React.FC = () => {
                     accentColor="#7c3aed"
                   />
 
-                  <div className="pt-2 border-t border-[#7c3aed15] flex items-center justify-between text-[11px] text-[#94a3b8]">
-                    <span>Expiration : {new Date(poll.expiration_date).toLocaleString('fr-FR')}</span>
-                    <span className="font-mono font-bold text-[#c4b5fd]">{poll.total_votes} votes</span>
+                  <div className="pt-3 border-t border-[#1e293b] flex items-center justify-between text-xs text-[#94a3b8] font-mono tabular-nums">
+                    <span>Expire le {new Date(poll.expiration_date).toLocaleString('fr-FR')}</span>
+                    <span className="font-semibold text-[#c4b5fd]">{poll.total_votes} votes</span>
                   </div>
                 </div>
               ))}
@@ -438,14 +438,14 @@ export const AdminCommunity: React.FC = () => {
       {/* TAB 2: LEADERBOARD & COUNTRIES */}
       {tab === 'leaderboard' && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          <div className="xl:col-span-2 bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl overflow-hidden">
-            <div className="p-5 border-b border-[#7c3aed15] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="inline-flex p-1 bg-[#0f172a] border border-[#7c3aed20] rounded-xl">
+          <div className="xl:col-span-2 bg-[#0f1524] border border-[#1e293b] rounded-xl overflow-hidden">
+            <div className="p-5 border-b border-[#1e293b] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="inline-flex p-1 bg-[#080b14] border border-[#1e293b] rounded-lg">
                 <button
                   type="button"
                   onClick={() => setLbScope('global')}
                   className={cn(
-                    'inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold',
                     lbScope === 'global' ? 'bg-[#7c3aed] text-white' : 'text-[#94a3b8] hover:text-white',
                   )}
                 >
@@ -456,12 +456,12 @@ export const AdminCommunity: React.FC = () => {
                   type="button"
                   onClick={() => setLbScope('country')}
                   className={cn(
-                    'inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold',
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold',
                     lbScope === 'country' ? 'bg-[#7c3aed] text-white' : 'text-[#94a3b8] hover:text-white',
                   )}
                 >
                   <MapPin size={14} />
-                  <span>Par Pays</span>
+                  <span>Par pays</span>
                 </button>
               </div>
 
@@ -469,7 +469,7 @@ export const AdminCommunity: React.FC = () => {
                 aria-label="Filtrer le classement par pays"
                 value={selectedCountry}
                 onChange={(e) => handleFilterCountry(e.target.value)}
-                className="bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2 text-xs font-bold text-white"
+                className="bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2 text-xs font-semibold text-white"
               >
                 {(leaderboard?.countries || []).map((c) => (
                   <option key={c.country} value={c.country}>
@@ -482,7 +482,7 @@ export const AdminCommunity: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] border-b border-[#7c3aed15]">
+                  <tr className="text-xs font-medium text-[#94a3b8] border-b border-[#1e293b]">
                     <th className="px-5 py-3">Rang</th>
                     <th className="px-4 py-3">Étudiant</th>
                     <th className="px-4 py-3">Pays</th>
@@ -491,33 +491,33 @@ export const AdminCommunity: React.FC = () => {
                     <th className="px-5 py-3 text-right">Points</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#7c3aed10]">
+                <tbody className="divide-y divide-[#1e293b]/80">
                   {(lbScope === 'global'
                     ? leaderboard?.global_leaderboard || []
                     : leaderboard?.country_leaderboard || []
                   ).map((entry) => (
-                    <tr key={entry.id} className="hover:bg-[#7c3aed08]">
-                      <td className="px-5 py-3.5 font-mono font-black text-white">#{entry.rank}</td>
+                    <tr key={entry.id} className="hover:bg-[#7c3aed]/[0.04]">
+                      <td className="px-5 py-3.5 font-mono font-bold text-white tabular-nums">#{entry.rank}</td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
                           <UserAvatar
                             name={entry.name}
                             profileImageUrl={entry.profile_image_url}
                             initials={getInitials(entry.name)}
-                            className="w-9 h-9 rounded-xl object-cover border border-[#7c3aed30] shrink-0"
-                            fallbackClassName="w-9 h-9 rounded-xl bg-[#7c3aed] text-white font-bold text-xs flex items-center justify-center shrink-0"
+                            className="w-8 h-8 rounded-lg object-cover border border-[#7c3aed]/30 shrink-0"
+                            fallbackClassName="w-8 h-8 rounded-lg bg-[#7c3aed] text-white font-bold text-xs flex items-center justify-center shrink-0"
                           />
-                          <span className="font-bold text-white">{entry.name}</span>
+                          <span className="font-semibold text-white">{entry.name}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-[#94a3b8]">{entry.country || '—'}</td>
-                      <td className="px-4 py-3.5 text-center font-mono font-bold text-[#c4b5fd]">
+                      <td className="px-4 py-3.5 text-center font-mono tabular-nums font-semibold text-[#c4b5fd]">
                         {entry.badges_count}
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono text-[#94a3b8]">
+                      <td className="px-4 py-3.5 text-center font-mono tabular-nums text-[#94a3b8]">
                         {entry.certifications_count}
                       </td>
-                      <td className="px-5 py-3.5 text-right font-mono font-black text-[#a78bfa]">
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums font-semibold text-[#a78bfa]">
                         {entry.points} pts
                       </td>
                     </tr>
@@ -527,10 +527,8 @@ export const AdminCommunity: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
-            <h2 className="text-base font-black text-white uppercase tracking-tight">
-              Performance par Pays
-            </h2>
+          <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
+            <h2 className="text-sm font-semibold text-[#f8fafc]">Performance par pays</h2>
             <HorizontalBarChart
               items={countryChartItems}
               accentColor="#7c3aed"
@@ -544,12 +542,10 @@ export const AdminCommunity: React.FC = () => {
       {tab === 'feedback' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
-              <p className="text-xs font-black uppercase tracking-widest text-[#a78bfa]">
-                Satisfaction Globale
-              </p>
-              <div className="flex items-baseline gap-3">
-                <span className="text-4xl font-black text-white tabular-nums">
+            <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
+              <p className="text-xs font-medium text-[#a78bfa]">Satisfaction globale</p>
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-4xl font-bold text-white font-mono tabular-nums">
                   {feedbackData?.summary?.average_rating ?? 0}
                 </span>
                 <span className="text-sm text-[#94a3b8]">/ 5 étoiles</span>
@@ -558,7 +554,7 @@ export const AdminCommunity: React.FC = () => {
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star
                     key={star}
-                    size={18}
+                    size={17}
                     className={cn(
                       star <= Math.round(feedbackData?.summary?.average_rating || 0)
                         ? 'text-amber-400 fill-amber-400'
@@ -567,22 +563,18 @@ export const AdminCommunity: React.FC = () => {
                   />
                 ))}
               </div>
-              <p className="text-xs text-[#94a3b8]">
+              <p className="text-xs text-[#94a3b8] font-mono tabular-nums">
                 Basé sur {feedbackData?.summary?.total_reviews ?? 0} avis étudiants.
               </p>
             </div>
 
-            <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
-              <h2 className="text-sm font-black text-white uppercase tracking-tight">
-                Répartition des notes
-              </h2>
+            <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
+              <h2 className="text-sm font-semibold text-[#f8fafc]">Répartition des notes</h2>
               <HorizontalBarChart items={ratingDistChartItems} accentColor="#7c3aed" />
             </div>
 
-            <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
-              <h2 className="text-sm font-black text-white uppercase tracking-tight">
-                Moyenne par Quiz
-              </h2>
+            <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
+              <h2 className="text-sm font-semibold text-[#f8fafc]">Moyenne par quiz</h2>
               <HorizontalBarChart
                 items={perQuizRatingItems}
                 maxOverride={5}
@@ -592,16 +584,14 @@ export const AdminCommunity: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
+          <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-base font-black text-white uppercase tracking-tight">
-                Commentaires récents des étudiants
-              </h2>
+              <h2 className="text-sm font-semibold text-[#f8fafc]">Commentaires récents des étudiants</h2>
               <select
                 aria-label="Filtrer les commentaires par quiz"
                 value={selectedQuizId}
                 onChange={(e) => handleFilterFeedbackQuiz(e.target.value)}
-                className="bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2 text-xs font-bold text-white"
+                className="bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2 text-xs font-semibold text-white"
               >
                 <option value="">Tous les quiz</option>
                 {quizzes.map((q) => (
@@ -621,12 +611,12 @@ export const AdminCommunity: React.FC = () => {
                 {(feedbackData?.results || []).map((fb) => (
                   <div
                     key={fb.id}
-                    className="p-4 rounded-xl bg-[#0f172a]/80 border border-[#7c3aed15] space-y-2"
+                    className="p-4 rounded-xl bg-[#080b14] border border-[#1e293b] space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-white">{fb.user_name}</p>
-                        <p className="text-[11px] text-[#a78bfa] font-semibold">
+                        <p className="text-sm font-semibold text-white">{fb.user_name}</p>
+                        <p className="text-xs text-[#a78bfa]">
                           {fb.quiz_title}
                           {fb.user_country ? ` · ${fb.user_country}` : ''}
                         </p>
@@ -646,7 +636,7 @@ export const AdminCommunity: React.FC = () => {
                     <p className="text-xs text-[#cbd5e1] leading-relaxed">
                       {fb.comment || 'Note sans commentaire écrit.'}
                     </p>
-                    <p className="text-[10px] text-[#64748b]">
+                    <p className="text-[11px] text-[#64748b] font-mono tabular-nums">
                       {new Date(fb.updated_at).toLocaleString('fr-FR')}
                     </p>
                   </div>
@@ -665,21 +655,21 @@ export const AdminCommunity: React.FC = () => {
           aria-labelledby="poll-modal-title"
           className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
         >
-          <div className="bg-[#0a0f1d] border border-[#7c3aed35] w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
-            <div className="p-6 border-b border-[#7c3aed15] flex items-center justify-between">
+          <div className="bg-[#0f1524] border border-[#1e293b] w-full max-w-xl rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-[#1e293b] flex items-center justify-between">
               <div>
-                <h2 id="poll-modal-title" className="text-lg font-black text-white uppercase tracking-tight">
-                  {editingPoll ? 'Modifier le Sondage' : 'Nouveau Vote de Thèmes'}
+                <h2 id="poll-modal-title" className="text-lg font-bold text-[#f8fafc]">
+                  {editingPoll ? 'Modifier le sondage' : 'Nouveau vote de thèmes'}
                 </h2>
                 <p className="text-xs text-[#94a3b8] mt-0.5">
-                  Proposez au minimum 2 thèmes et définissez une date d'expiration.
+                  Proposez au minimum 2 thèmes et définissez une date d&apos;expiration.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Fermer"
-                className="w-9 h-9 rounded-full bg-[#7c3aed15] text-[#c4b5fd] hover:bg-[#7c3aed] hover:text-white flex items-center justify-center"
+                className="p-2 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b]"
               >
                 <X size={18} />
               </button>
@@ -687,13 +677,13 @@ export const AdminCommunity: React.FC = () => {
 
             <div className="p-6 space-y-4 overflow-y-auto flex-1">
               {modalError && (
-                <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-xs font-medium">
+                <div className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-xs font-medium">
                   {modalError}
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="poll-title" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                <label htmlFor="poll-title" className="text-xs font-medium text-[#cbd5e1]">
                   Titre du sondage
                 </label>
                 <input
@@ -702,12 +692,12 @@ export const AdminCommunity: React.FC = () => {
                   placeholder="ex: Prochain Meet IT HUB — Décembre"
                   value={pollForm.title}
                   onChange={(e) => setPollForm({ ...pollForm, title: e.target.value })}
-                  className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-4 py-2.5 text-sm text-white font-semibold"
+                  className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="poll-desc" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                <label htmlFor="poll-desc" className="text-xs font-medium text-[#cbd5e1]">
                   Contexte / Description
                 </label>
                 <textarea
@@ -716,39 +706,39 @@ export const AdminCommunity: React.FC = () => {
                   placeholder="Choisissez le sujet de notre prochaine session live..."
                   value={pollForm.description}
                   onChange={(e) => setPollForm({ ...pollForm, description: e.target.value })}
-                  className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-4 py-2.5 text-sm text-white font-medium resize-none"
+                  className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3.5 py-2.5 text-sm text-white resize-none focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="poll-expiration" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
-                    Date d'expiration du vote
+                  <label htmlFor="poll-expiration" className="text-xs font-medium text-[#cbd5e1]">
+                    Date d&apos;expiration du vote
                   </label>
                   <input
                     id="poll-expiration"
                     type="datetime-local"
                     value={pollForm.expiration_date}
                     onChange={(e) => setPollForm({ ...pollForm, expiration_date: e.target.value })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2.5 text-sm text-white font-semibold"
+                    className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                   />
                 </div>
                 <div className="flex items-end">
-                  <label className="w-full flex items-center gap-3 p-3 rounded-xl bg-[#0f172a] border border-[#7c3aed20] cursor-pointer">
+                  <label className="w-full flex items-center gap-3 p-3 rounded-lg bg-[#080b14] border border-[#1e293b] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pollForm.is_active}
                       onChange={(e) => setPollForm({ ...pollForm, is_active: e.target.checked })}
                       className="w-4 h-4 accent-[#7c3aed]"
                     />
-                    <span className="text-xs font-bold text-white">Sondage actif</span>
+                    <span className="text-xs font-medium text-white">Sondage actif</span>
                   </label>
                 </div>
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-[#7c3aed15]">
+              <div className="space-y-3 pt-3 border-t border-[#1e293b]">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase tracking-widest text-white">
+                  <span className="text-xs font-semibold text-white">
                     Thèmes proposés ({pollForm.options.length} · min 2)
                   </span>
                   <button
@@ -759,16 +749,16 @@ export const AdminCommunity: React.FC = () => {
                         options: [...pollForm.options, { title: '', description: '' }],
                       })
                     }
-                    className="px-3 py-1.5 rounded-lg bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-xs font-semibold"
                   >
                     + Ajouter un thème
                   </button>
                 </div>
 
                 {pollForm.options.map((opt, idx) => (
-                  <div key={idx} className="p-3.5 rounded-xl bg-[#0f172a] border border-[#7c3aed20] space-y-2">
+                  <div key={idx} className="p-3.5 rounded-xl bg-[#080b14] border border-[#1e293b] space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black uppercase text-[#a78bfa]">
+                      <span className="text-xs font-semibold text-[#a78bfa]">
                         Thème {idx + 1}
                       </span>
                       {pollForm.options.length > 2 && (
@@ -780,7 +770,7 @@ export const AdminCommunity: React.FC = () => {
                               options: pollForm.options.filter((_, i) => i !== idx),
                             })
                           }
-                          className="text-xs font-bold text-red-400 hover:text-red-300"
+                          className="text-xs font-medium text-red-400 hover:text-red-300"
                         >
                           Retirer
                         </button>
@@ -795,7 +785,7 @@ export const AdminCommunity: React.FC = () => {
                         next[idx] = { ...next[idx], title: e.target.value };
                         setPollForm({ ...pollForm, options: next });
                       }}
-                      className="w-full bg-[#0a0f1d] border border-[#7c3aed20] rounded-lg px-3 py-2 text-sm text-white font-semibold"
+                      className="w-full bg-[#0f1524] border border-[#1e293b] rounded-lg px-3 py-2 text-sm text-white"
                     />
                     <input
                       type="text"
@@ -806,18 +796,18 @@ export const AdminCommunity: React.FC = () => {
                         next[idx] = { ...next[idx], description: e.target.value };
                         setPollForm({ ...pollForm, options: next });
                       }}
-                      className="w-full bg-[#0a0f1d] border border-[#7c3aed20] rounded-lg px-3 py-1.5 text-xs text-[#cbd5e1]"
+                      className="w-full bg-[#0f1524] border border-[#1e293b] rounded-lg px-3 py-1.5 text-xs text-[#cbd5e1]"
                     />
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="p-6 border-t border-[#7c3aed15] flex gap-3">
+            <div className="px-6 py-4 border-t border-[#1e293b] flex items-center justify-end gap-3 bg-[#0d1220]">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="flex-1 py-3 bg-[#0f172a] border border-[#7c3aed20] text-[#cbd5e1] rounded-xl font-black uppercase tracking-widest text-xs"
+                className="px-4 py-2.5 bg-[#080b14] border border-[#1e293b] text-[#cbd5e1] rounded-xl font-semibold text-sm"
               >
                 Annuler
               </button>
@@ -825,7 +815,7 @@ export const AdminCommunity: React.FC = () => {
                 type="button"
                 disabled={submitting}
                 onClick={handleSavePoll}
-                className="flex-[2] py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black uppercase tracking-widest text-xs shadow-lg shadow-[#7c3aed]/20 disabled:opacity-50"
+                className="px-5 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-semibold text-sm disabled:opacity-50"
               >
                 {submitting ? 'Publication...' : editingPoll ? 'Mettre à jour' : 'Publier le vote'}
               </button>

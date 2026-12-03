@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { User, Mail, Shield, Camera, Award, Phone, Globe, Edit, Save, X, Lock } from 'lucide-react';
+import { User, Mail, Shield, Camera, Award, Phone, Edit, Save, X, Lock, Globe } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../api/services';
 import { UserAvatar } from '../../components/UserAvatar';
 import { CountrySelect } from '../../components/CountrySelect';
+import { formatCountryDisplay } from '../../utils/countries';
 
 export const AdminProfile: React.FC = () => {
   const { user, updateUser } = useAuthStore();
@@ -123,28 +124,31 @@ export const AdminProfile: React.FC = () => {
     }
   };
 
+  const inputClass =
+    'w-full bg-[#080b14] border border-[#1e293b] px-3.5 py-2.5 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50';
+
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <header>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase mb-1">
-          Mon Profil Admin
+    <div className="max-w-4xl mx-auto space-y-6">
+      <header className="pb-5 border-b border-[#1e293b]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          Mon profil administrateur
         </h1>
-        <p className="text-[#94a3b8] text-sm sm:text-base font-medium">
-          Gérez vos informations personnelles et votre sécurité de compte.
+        <p className="text-[#94a3b8] text-sm mt-1">
+          Gérez vos informations personnelles et la sécurité de votre compte.
         </p>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-[#0a0f1d] border border-[#7c3aed20] p-6 sm:p-8 rounded-2xl flex flex-col items-center text-center shadow-2xl">
-            <div className="relative group mb-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-1">
+          <div className="bg-[#0f1524] border border-[#1e293b] p-6 rounded-xl flex flex-col items-center text-center">
+            <div className="relative group mb-4">
               <UserAvatar
                 profileImageUrl={user?.profile_image_url}
                 profileImage={user?.profile_image}
                 name="Avatar administrateur"
                 initials={initials}
-                className="w-28 h-28 rounded-2xl object-cover shadow-xl shadow-[#7c3aed]/20 border border-[#7c3aed30]"
-                fallbackClassName="w-28 h-28 rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#4f46e5] flex items-center justify-center font-black text-white text-4xl shadow-xl shadow-[#7c3aed]/20"
+                className="w-24 h-24 rounded-2xl object-cover border border-[#7c3aed]/40"
+                fallbackClassName="w-24 h-24 rounded-2xl bg-[#7c3aed] flex items-center justify-center font-bold text-white text-3xl"
               />
               <input
                 ref={fileInputRef}
@@ -159,111 +163,96 @@ export const AdminProfile: React.FC = () => {
                 disabled={isUploadingImage}
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Modifier la photo de profil"
-                className="absolute -bottom-2 -right-2 p-2.5 bg-white text-[#7c3aed] rounded-xl shadow-lg hover:scale-105 transition-transform disabled:opacity-50"
+                className="absolute -bottom-2 -right-2 p-2 bg-white text-[#7c3aed] rounded-xl shadow-md hover:scale-105 transition-transform disabled:opacity-50"
               >
-                <Camera size={15} />
+                <Camera size={14} />
               </button>
             </div>
 
-            <h3 className="text-lg font-black text-white uppercase tracking-tight">
-              {fullName || 'Administrateur'}
-            </h3>
-            <p className="text-[11px] text-[#a78bfa] font-black uppercase tracking-[0.2em] mt-1">
-              Administrateur
-            </p>
+            <h3 className="text-base font-bold text-white">{fullName || 'Administrateur'}</h3>
+            <p className="text-xs text-[#a78bfa] font-medium mt-0.5">Administrateur IT HUB</p>
 
-            <div className="w-full mt-6 pt-6 border-t border-[#7c3aed15] space-y-3">
-              <div className="flex items-center justify-between text-xs sm:text-sm">
-                <span className="text-[#94a3b8] font-bold">Inscrit le :</span>
-                <span className="text-white font-bold">
-                  {user?.created_at ? new Date(user.created_at).toLocaleDateString('fr-FR') : 'N/A'}
-                </span>
-              </div>
+            <div className="w-full mt-5 pt-5 border-t border-[#1e293b] flex items-center justify-between text-xs">
+              <span className="text-[#94a3b8]">Inscrit le</span>
+              <span className="text-white font-mono tabular-nums">
+                {user?.created_at ? new Date(user.created_at).toLocaleDateString('fr-FR') : 'N/A'}
+              </span>
             </div>
           </div>
         </div>
 
         <div className="lg:col-span-2 space-y-6">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+            <div role="alert" className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
               {error}
             </div>
           )}
           {success && (
-            <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium">
+            <div role="status" className="bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium">
               {success}
             </div>
           )}
 
-          <div className="bg-[#0a0f1d] border border-[#7c3aed20] p-6 sm:p-8 rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-black text-white uppercase tracking-wider flex items-center gap-2.5">
-                <Shield className="text-[#a78bfa]" size={18} />
-                Informations du compte
+          <div className="bg-[#0f1524] border border-[#1e293b] p-6 rounded-xl">
+            <div className="flex items-center justify-between mb-5 pb-4 border-b border-[#1e293b]">
+              <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                <Shield className="text-[#a78bfa]" size={17} />
+                <span>Informations du compte</span>
               </h2>
               {!isEditing && (
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#7c3aed]/15 hover:bg-[#7c3aed] text-[#c4b5fd] hover:text-white rounded-xl font-black uppercase tracking-widest text-[10px] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#080b14] hover:bg-[#7c3aed] text-[#c4b5fd] hover:text-white border border-[#1e293b] rounded-lg font-semibold text-xs transition-colors"
                 >
                   <Edit size={13} />
-                  Modifier
+                  <span>Modifier</span>
                 </button>
               )}
             </div>
 
             {isEditing ? (
-              <form onSubmit={handleProfileSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <form onSubmit={handleProfileSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-firstname" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
+                  <label htmlFor="admin-firstname" className="text-xs font-medium text-[#cbd5e1]">
                     Prénom
                   </label>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl">
-                    <User size={15} className="text-[#a78bfa]" />
-                    <input
-                      id="admin-firstname"
-                      type="text"
-                      value={profileForm.first_name}
-                      onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm w-full focus:outline-none"
-                      required
-                    />
-                  </div>
+                  <input
+                    id="admin-firstname"
+                    type="text"
+                    value={profileForm.first_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-lastname" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
+                  <label htmlFor="admin-lastname" className="text-xs font-medium text-[#cbd5e1]">
                     Nom
                   </label>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl">
-                    <User size={15} className="text-[#a78bfa]" />
-                    <input
-                      id="admin-lastname"
-                      type="text"
-                      value={profileForm.last_name}
-                      onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm w-full focus:outline-none"
-                      required
-                    />
-                  </div>
+                  <input
+                    id="admin-lastname"
+                    type="text"
+                    value={profileForm.last_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-phone" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
+                  <label htmlFor="admin-phone" className="text-xs font-medium text-[#cbd5e1]">
                     Téléphone
                   </label>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl">
-                    <Phone size={15} className="text-[#a78bfa]" />
-                    <input
-                      id="admin-phone"
-                      type="text"
-                      value={profileForm.phone_number}
-                      onChange={(e) => setProfileForm({ ...profileForm, phone_number: e.target.value })}
-                      className="bg-transparent text-white font-bold text-sm w-full focus:outline-none"
-                    />
-                  </div>
+                  <input
+                    id="admin-phone"
+                    type="text"
+                    value={profileForm.phone_number}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone_number: e.target.value })}
+                    className={inputClass}
+                  />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-country" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
+                  <label htmlFor="admin-country" className="text-xs font-medium text-[#cbd5e1]">
                     Pays
                   </label>
                   <CountrySelect
@@ -274,93 +263,114 @@ export const AdminProfile: React.FC = () => {
                     onChange={(name, code) =>
                       setProfileForm({ ...profileForm, country: name, country_code: code })
                     }
-                    className="py-3.5 bg-[#0f172a] font-bold"
+                    className="py-2.5 bg-[#080b14]"
                   />
                 </div>
-                <div className="md:col-span-2 flex gap-3 mt-2">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="flex-1 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Save size={14} />
-                    {isLoading ? 'Enregistrement...' : 'Enregistrer'}
-                  </button>
+                <div className="md:col-span-2 flex justify-end gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setIsEditing(false)}
                     disabled={isLoading}
-                    className="flex-1 py-3 bg-[#1e293b] hover:bg-[#334155] text-white rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="px-4 py-2 bg-[#080b14] border border-[#1e293b] text-[#cbd5e1] rounded-lg font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <X size={14} />
-                    Annuler
+                    <span>Annuler</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="px-4 py-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-lg font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Save size={14} />
+                    <span>{isLoading ? 'Enregistrement...' : 'Enregistrer'}</span>
                   </button>
                 </div>
               </form>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">Prénom</span>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed15] p-3.5 rounded-xl">
-                    <User size={15} className="text-[#a78bfa]" />
-                    <span className="text-white font-bold text-sm">{user?.first_name || 'N/A'}</span>
+              <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <User size={13} />
+                    <span>Prénom</span>
+                  </dt>
+                  <dd className="font-semibold text-white">{user?.first_name || 'N/A'}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <User size={13} />
+                    <span>Nom</span>
+                  </dt>
+                  <dd className="font-semibold text-white">{user?.last_name || 'N/A'}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <Mail size={13} />
+                    <span>Email</span>
+                  </dt>
+                  <dd className="font-semibold text-white break-all">{user?.email || 'N/A'}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <Award size={13} />
+                    <span>Rôle</span>
+                  </dt>
+                  <dd className="font-semibold text-white capitalize">{user?.role || 'N/A'}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <Phone size={13} />
+                    <span>Téléphone</span>
+                  </dt>
+                  <dd className="font-semibold text-white font-mono tabular-nums">
+                    {user?.phone_number || 'Non renseigné'}
+                  </dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs text-[#94a3b8] flex items-center gap-1.5">
+                    <Globe size={13} />
+                    <span>Pays</span>
+                  </dt>
+                  <dd className="font-semibold text-white">
+                    {formatCountryDisplay(user?.country, user?.country_code)}
+                  </dd>
+                </div>
+
+                {!isChangingPassword && (
+                  <div className="md:col-span-2 pt-3 border-t border-[#1e293b]">
+                    <button
+                      type="button"
+                      onClick={() => setIsChangingPassword(true)}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-[#7c3aed]/15 hover:bg-[#7c3aed] text-[#c4b5fd] hover:text-white rounded-lg font-semibold text-xs transition-colors border border-[#7c3aed]/30"
+                    >
+                      <Lock size={13} />
+                      <span>Modifier le mot de passe</span>
+                    </button>
                   </div>
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">Nom</span>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed15] p-3.5 rounded-xl">
-                    <User size={15} className="text-[#a78bfa]" />
-                    <span className="text-white font-bold text-sm">{user?.last_name || 'N/A'}</span>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">Email</span>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed15] p-3.5 rounded-xl">
-                    <Mail size={15} className="text-[#a78bfa]" />
-                    <span className="text-white font-bold text-sm truncate">{user?.email || 'N/A'}</span>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">Rôle</span>
-                  <div className="flex items-center gap-3 bg-[#0f172a] border border-[#7c3aed15] p-3.5 rounded-xl">
-                    <Award size={15} className="text-[#a78bfa]" />
-                    <span className="text-white font-bold capitalize text-sm">{user?.role || 'N/A'}</span>
-                  </div>
-                </div>
-                <div className="md:col-span-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsChangingPassword(true)}
-                    className="w-full py-3 bg-[#7c3aed]/15 hover:bg-[#7c3aed] text-[#c4b5fd] hover:text-white rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 border border-[#7c3aed30]"
-                  >
-                    <Lock size={14} />
-                    Modifier le mot de passe
-                  </button>
-                </div>
-              </div>
+                )}
+              </dl>
             )}
           </div>
 
           {isChangingPassword && (
-            <div className="bg-[#0a0f1d] border border-[#7c3aed20] p-6 sm:p-8 rounded-2xl shadow-2xl">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-lg font-black text-white uppercase tracking-wider flex items-center gap-2.5">
-                  <Lock className="text-[#a78bfa]" size={18} />
-                  Changer le mot de passe
+            <div className="bg-[#0f1524] border border-[#1e293b] p-6 rounded-xl">
+              <div className="flex items-center justify-between mb-5 pb-4 border-b border-[#1e293b]">
+                <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Lock className="text-[#a78bfa]" size={17} />
+                  <span>Changer le mot de passe</span>
                 </h2>
                 <button
                   type="button"
                   onClick={() => setIsChangingPassword(false)}
                   aria-label="Fermer le formulaire de mot de passe"
-                  className="p-2 bg-[#1e293b] hover:bg-[#334155] text-white rounded-xl transition-colors"
+                  className="p-1.5 text-[#94a3b8] hover:text-white hover:bg-[#1e293b] rounded-lg transition-colors"
                 >
-                  <X size={15} />
+                  <X size={16} />
                 </button>
               </div>
 
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-old-pwd" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
+                  <label htmlFor="admin-old-pwd" className="text-xs font-medium text-[#cbd5e1]">
                     Mot de passe actuel
                   </label>
                   <input
@@ -368,55 +378,57 @@ export const AdminProfile: React.FC = () => {
                     type="password"
                     value={passwordForm.old_password}
                     onChange={(e) => setPasswordForm({ ...passwordForm, old_password: e.target.value })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl text-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
+                    className={inputClass}
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="admin-new-pwd" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
-                    Nouveau mot de passe
-                  </label>
-                  <input
-                    id="admin-new-pwd"
-                    type="password"
-                    value={passwordForm.new_password}
-                    onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl text-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
-                    required
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="admin-new-pwd" className="text-xs font-medium text-[#cbd5e1]">
+                      Nouveau mot de passe
+                    </label>
+                    <input
+                      id="admin-new-pwd"
+                      type="password"
+                      value={passwordForm.new_password}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
+                      className={inputClass}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="admin-confirm-pwd" className="text-xs font-medium text-[#cbd5e1]">
+                      Confirmer le nouveau mot de passe
+                    </label>
+                    <input
+                      id="admin-confirm-pwd"
+                      type="password"
+                      value={passwordForm.new_password_confirm}
+                      onChange={(e) =>
+                        setPasswordForm({ ...passwordForm, new_password_confirm: e.target.value })
+                      }
+                      className={inputClass}
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="admin-confirm-pwd" className="text-[10px] font-black text-[#94a3b8] uppercase tracking-widest">
-                    Confirmer le nouveau mot de passe
-                  </label>
-                  <input
-                    id="admin-confirm-pwd"
-                    type="password"
-                    value={passwordForm.new_password_confirm}
-                    onChange={(e) =>
-                      setPasswordForm({ ...passwordForm, new_password_confirm: e.target.value })
-                    }
-                    className="w-full bg-[#0f172a] border border-[#7c3aed20] p-3.5 rounded-xl text-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
-                    required
-                  />
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="flex-1 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Save size={14} />
-                    {isLoading ? 'Changement...' : 'Changer le mot de passe'}
-                  </button>
+                <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setIsChangingPassword(false)}
                     disabled={isLoading}
-                    className="flex-1 py-3 bg-[#1e293b] hover:bg-[#334155] text-white rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2"
+                    className="px-4 py-2 bg-[#080b14] border border-[#1e293b] text-[#cbd5e1] rounded-lg font-semibold text-xs inline-flex items-center gap-1.5"
                   >
                     <X size={14} />
-                    Annuler
+                    <span>Annuler</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="px-4 py-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-lg font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Save size={14} />
+                    <span>{isLoading ? 'Changement...' : 'Mettre à jour'}</span>
                   </button>
                 </div>
               </form>

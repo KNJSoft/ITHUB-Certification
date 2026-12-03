@@ -5,7 +5,7 @@ import { BADGE_ICON_OPTIONS, BadgeIcon } from '../../components/BadgeIcon';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { HorizontalBarChart } from '../../components/charts/StatsCharts';
 import { BADGE_CRITERIA_LABELS, formatBadgeRule } from '../../utils/communityStats';
-import { Award, Edit2, Plus, Trash2, Users, Sparkles, X, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Award, Edit2, Plus, Trash2, Users, Sparkles, X, CheckCircle2, RefreshCw, PauseCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 const BADGE_COLOR_SWATCHES = [
@@ -198,26 +198,25 @@ export const AdminBadges: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="w-12 h-12 border-4 border-[#7c3aed] border-t-transparent rounded-full animate-spin" />
+      <div className="space-y-6" aria-busy="true" aria-label="Chargement des badges">
+        <div className="h-12 w-72 bg-[#161f33] rounded-lg animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="h-60 bg-[#0f1524] border border-[#1e293b] rounded-xl animate-pulse" />
+          <div className="lg:col-span-2 h-60 bg-[#0f1524] border border-[#1e293b] rounded-xl animate-pulse" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1e293b]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#7c3aed]/15 rounded-lg border border-[#7c3aed]/25">
-              <Award className="text-[#a78bfa]" size={20} />
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
-              Badges & Récompenses
-            </h1>
-          </div>
-          <p className="text-[#94a3b8] text-sm sm:text-base font-medium mt-1">
-            Créez et configurez les badges que les étudiants débloquent au fil de leur progression.
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
+            Badges & récompenses
+          </h1>
+          <p className="text-[#94a3b8] text-sm mt-1">
+            Créez et configurez les badges débloqués automatiquement par les étudiants.
           </p>
         </div>
 
@@ -226,31 +225,31 @@ export const AdminBadges: React.FC = () => {
             type="button"
             disabled={syncingPoints}
             onClick={handleSyncPoints}
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#0a0f1d] hover:bg-[#7c3aed]/15 text-[#c4b5fd] border border-[#7c3aed45] rounded-xl font-black text-xs uppercase tracking-widest transition-all active:scale-95 disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0f1524] hover:bg-[#1e293b] text-[#c4b5fd] border border-[#1e293b] hover:border-[#7c3aed]/50 rounded-xl font-semibold text-xs sm:text-sm transition-colors disabled:opacity-60 whitespace-nowrap"
           >
-            <RefreshCw size={15} className={syncingPoints ? 'animate-spin' : ''} />
+            <RefreshCw size={14} className={syncingPoints ? 'animate-spin' : ''} />
             <span>{syncingPoints ? 'Synchronisation...' : 'Synchroniser anciens comptes'}</span>
           </button>
 
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-[#7c3aed]/25 transition-all active:scale-95"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-semibold text-sm shadow-md shadow-[#7c3aed]/20 transition-colors whitespace-nowrap"
           >
             <Plus size={16} />
-            <span>Ajouter un Badge</span>
+            <span>Ajouter un badge</span>
           </button>
         </div>
       </header>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+        <div role="alert" className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+        <div role="status" className="bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
           <CheckCircle2 size={16} />
           <span>{feedback}</span>
         </div>
@@ -259,52 +258,38 @@ export const AdminBadges: React.FC = () => {
       {/* KPIs + Unlock Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="space-y-4">
-          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-5 flex items-center justify-between">
+          <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
-                Badges configurés
-              </p>
-              <p className="text-3xl font-black text-white mt-1 tabular-nums">{statsSummary.total}</p>
+              <p className="text-xs font-medium text-[#94a3b8]">Badges configurés</p>
+              <p className="text-3xl font-bold text-white mt-1 font-mono tabular-nums">{statsSummary.total}</p>
             </div>
-            <div className="p-3 rounded-xl bg-[#7c3aed]/15 text-[#a78bfa]">
-              <Award size={20} />
-            </div>
+            <Award size={20} className="text-[#a78bfa]" />
           </div>
-          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-5 flex items-center justify-between">
+          <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
-                Badges actifs
-              </p>
-              <p className="text-3xl font-black text-emerald-400 mt-1 tabular-nums">
+              <p className="text-xs font-medium text-[#94a3b8]">Badges actifs</p>
+              <p className="text-3xl font-bold text-emerald-400 mt-1 font-mono tabular-nums">
                 {statsSummary.active}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-400">
-              <Sparkles size={20} />
-            </div>
+            <Sparkles size={20} className="text-emerald-400" />
           </div>
-          <div className="bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-5 flex items-center justify-between">
+          <div className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
-                Attributions totales
-              </p>
-              <p className="text-3xl font-black text-[#c4b5fd] mt-1 tabular-nums">
+              <p className="text-xs font-medium text-[#94a3b8]">Attributions totales</p>
+              <p className="text-3xl font-bold text-[#c4b5fd] mt-1 font-mono tabular-nums">
                 {statsSummary.totalUnlocks}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-indigo-500/15 text-indigo-300">
-              <Users size={20} />
-            </div>
+            <Users size={20} className="text-[#a78bfa]" />
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-[#0a0f1d] border border-[#7c3aed25] rounded-2xl p-6 space-y-4">
+        <div className="lg:col-span-2 bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-4">
           <div>
-            <h2 className="text-base font-black text-white uppercase tracking-tight">
-              Badges les plus débloqués
-            </h2>
+            <h2 className="text-sm font-semibold text-[#f8fafc]">Badges les plus débloqués</h2>
             <p className="text-xs text-[#94a3b8] mt-0.5">
-              Nombre d'étudiants ayant déjà atteint chaque objectif.
+              Nombre d&apos;étudiants ayant déjà atteint chaque objectif.
             </p>
           </div>
           <HorizontalBarChart
@@ -321,26 +306,26 @@ export const AdminBadges: React.FC = () => {
           <div
             key={badge.id}
             className={cn(
-              'bg-[#0a0f1d] border rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-colors',
-              badge.is_active !== false ? 'border-[#7c3aed25] hover:border-[#7c3aed60]' : 'border-slate-700/60 opacity-75',
+              'bg-[#0f1524] border rounded-xl p-5 flex flex-col justify-between space-y-4 transition-colors',
+              badge.is_active !== false ? 'border-[#1e293b] hover:border-[#7c3aed]/50' : 'border-[#1e293b]/60 opacity-70',
             )}
           >
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center border shrink-0"
+                    className="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0"
                     style={{
                       borderColor: `${badge.color}55`,
                       backgroundColor: `${badge.color}20`,
                       color: badge.color,
                     }}
                   >
-                    <BadgeIcon icon={badge.icon} size={22} />
+                    <BadgeIcon icon={badge.icon} size={20} />
                   </div>
                   <div>
-                    <h3 className="font-bold text-white text-base">{badge.name}</h3>
-                    <span className="text-[11px] font-bold text-[#a78bfa]">
+                    <h3 className="font-semibold text-white text-sm">{badge.name}</h3>
+                    <span className="text-xs font-mono font-semibold text-[#a78bfa]">
                       +{badge.points_reward} pts bonus
                     </span>
                   </div>
@@ -350,33 +335,32 @@ export const AdminBadges: React.FC = () => {
                   disabled={busyId === badge.id}
                   onClick={() => handleToggleActive(badge)}
                   className={cn(
-                    'px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-colors',
-                    badge.is_active !== false
-                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                      : 'bg-slate-700/40 text-slate-300 border-slate-600/40',
+                    'inline-flex items-center gap-1 text-xs font-semibold transition-colors',
+                    badge.is_active !== false ? 'text-emerald-400' : 'text-[#94a3b8]',
                   )}
                 >
-                  {badge.is_active !== false ? 'Actif' : 'Inactif'}
+                  {badge.is_active !== false ? <CheckCircle2 size={13} /> : <PauseCircle size={13} />}
+                  <span>{badge.is_active !== false ? 'Actif' : 'Inactif'}</span>
                 </button>
               </div>
 
               <p className="text-xs text-[#94a3b8] leading-relaxed">{badge.description}</p>
 
-              <div className="p-3 rounded-xl bg-[#0f172a] border border-[#7c3aed15] flex items-center justify-between text-xs">
-                <span className="text-[#cbd5e1] font-semibold">
+              <div className="pt-3 border-t border-[#1e293b] flex items-center justify-between text-xs">
+                <span className="text-[#cbd5e1] font-medium">
                   {formatBadgeRule(badge.criteria_type, badge.threshold_value)}
                 </span>
-                <span className="font-mono font-bold text-[#c4b5fd]">
+                <span className="font-mono font-semibold text-[#c4b5fd] tabular-nums">
                   {badge.unlocked_count ?? 0} étudiant{(badge.unlocked_count ?? 0) > 1 ? 's' : ''}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#7c3aed15]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1e293b]">
               <button
                 type="button"
                 onClick={() => openEdit(badge)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0f172a] hover:bg-[#7c3aed] text-[#cbd5e1] hover:text-white border border-[#7c3aed20] text-xs font-bold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#080b14] hover:bg-[#7c3aed] text-[#cbd5e1] hover:text-white border border-[#1e293b] text-xs font-semibold transition-colors"
               >
                 <Edit2 size={13} />
                 <span>Modifier</span>
@@ -385,7 +369,7 @@ export const AdminBadges: React.FC = () => {
                 type="button"
                 onClick={() => setBadgeToDelete(badge)}
                 aria-label={`Supprimer ${badge.name}`}
-                className="p-2 rounded-xl bg-[#0f172a] hover:bg-red-600 text-[#94a3b8] hover:text-white border border-[#7c3aed20] transition-colors"
+                className="p-2 rounded-lg bg-[#080b14] hover:bg-red-600 text-[#94a3b8] hover:text-white border border-[#1e293b] transition-colors"
               >
                 <Trash2 size={14} />
               </button>
@@ -402,21 +386,21 @@ export const AdminBadges: React.FC = () => {
           aria-labelledby="badge-modal-title"
           className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
         >
-          <div className="bg-[#0a0f1d] border border-[#7c3aed35] w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
-            <div className="p-6 border-b border-[#7c3aed15] flex items-center justify-between">
+          <div className="bg-[#0f1524] border border-[#1e293b] w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-[#1e293b] flex items-center justify-between">
               <div>
-                <h2 id="badge-modal-title" className="text-lg font-black text-white uppercase tracking-tight">
-                  {editingBadge ? 'Modifier le Badge' : 'Créer un Nouveau Badge'}
+                <h2 id="badge-modal-title" className="text-lg font-bold text-white">
+                  {editingBadge ? 'Modifier le badge' : 'Créer un nouveau badge'}
                 </h2>
                 <p className="text-xs text-[#94a3b8] mt-0.5">
-                  Les étudiants débloqueront automatiquement ce badge lorsque l'objectif est atteint.
+                  Les étudiants débloqueront automatiquement ce badge lorsque l&apos;objectif est atteint.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Fermer"
-                className="w-9 h-9 rounded-full bg-[#7c3aed15] text-[#c4b5fd] hover:bg-[#7c3aed] hover:text-white flex items-center justify-center transition-colors"
+                className="p-2 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b] transition-colors"
               >
                 <X size={18} />
               </button>
@@ -424,13 +408,13 @@ export const AdminBadges: React.FC = () => {
 
             <div className="p-6 space-y-4 overflow-y-auto flex-1">
               {modalError && (
-                <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-xs font-medium">
+                <div className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-xs font-medium">
                   {modalError}
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="badge-name" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                <label htmlFor="badge-name" className="text-xs font-medium text-[#cbd5e1]">
                   Nom du badge
                 </label>
                 <input
@@ -439,12 +423,12 @@ export const AdminBadges: React.FC = () => {
                   placeholder="ex: Maître Cloud & DevOps"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-4 py-2.5 text-sm text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
+                  className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="badge-desc" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                <label htmlFor="badge-desc" className="text-xs font-medium text-[#cbd5e1]">
                   Description
                 </label>
                 <textarea
@@ -453,20 +437,20 @@ export const AdminBadges: React.FC = () => {
                   placeholder="Expliquez comment obtenir ce badge..."
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-4 py-2.5 text-sm text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 resize-none"
+                  className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 resize-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label htmlFor="badge-criteria" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                  <label htmlFor="badge-criteria" className="text-xs font-medium text-[#cbd5e1]">
                     Condition de déblocage
                   </label>
                   <select
                     id="badge-criteria"
                     value={form.criteria_type}
                     onChange={(e) => setForm({ ...form, criteria_type: e.target.value as BadgeCriteriaType })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2.5 text-sm text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
+                    className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                   >
                     {(Object.keys(BADGE_CRITERIA_LABELS) as BadgeCriteriaType[]).map((key) => (
                       <option key={key} value={key}>
@@ -476,7 +460,7 @@ export const AdminBadges: React.FC = () => {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="badge-threshold" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                  <label htmlFor="badge-threshold" className="text-xs font-medium text-[#cbd5e1]">
                     Seuil requis
                   </label>
                   <input
@@ -485,14 +469,14 @@ export const AdminBadges: React.FC = () => {
                     min={1}
                     value={form.threshold_value}
                     onChange={(e) => setForm({ ...form, threshold_value: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2.5 text-sm text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
+                    className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2.5 text-sm text-white font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="badge-points" className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8]">
+                  <label htmlFor="badge-points" className="text-xs font-medium text-[#cbd5e1]">
                     Points bonus accordés
                   </label>
                   <input
@@ -501,13 +485,11 @@ export const AdminBadges: React.FC = () => {
                     min={0}
                     value={form.points_reward}
                     onChange={(e) => setForm({ ...form, points_reward: Math.max(0, parseInt(e.target.value, 10) || 0) })}
-                    className="w-full bg-[#0f172a] border border-[#7c3aed25] rounded-xl px-3 py-2.5 text-sm text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40"
+                    className="w-full bg-[#080b14] border border-[#1e293b] rounded-lg px-3 py-2.5 text-sm text-white font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] block">
-                    Couleur du badge
-                  </span>
+                  <span className="text-xs font-medium text-[#cbd5e1] block">Couleur du badge</span>
                   <div className="flex items-center gap-2 pt-1.5">
                     {BADGE_COLOR_SWATCHES.map((swatch) => (
                       <button
@@ -527,9 +509,7 @@ export const AdminBadges: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] block">
-                  Icône
-                </span>
+                <span className="text-xs font-medium text-[#cbd5e1] block">Icône</span>
                 <div className="grid grid-cols-5 gap-2">
                   {BADGE_ICON_OPTIONS.map((opt) => (
                     <button
@@ -537,35 +517,35 @@ export const AdminBadges: React.FC = () => {
                       type="button"
                       onClick={() => setForm({ ...form, icon: opt.id })}
                       className={cn(
-                        'p-2.5 rounded-xl border flex flex-col items-center gap-1 text-[10px] font-bold transition-all',
+                        'p-2.5 rounded-lg border flex flex-col items-center gap-1 text-[11px] font-medium transition-all',
                         form.icon === opt.id
                           ? 'bg-[#7c3aed]/25 border-[#7c3aed] text-white'
-                          : 'bg-[#0f172a] border-[#7c3aed20] text-[#94a3b8] hover:text-white',
+                          : 'bg-[#080b14] border-[#1e293b] text-[#94a3b8] hover:text-white',
                       )}
                     >
-                      <BadgeIcon icon={opt.id} size={16} style={{ color: form.icon === opt.id ? form.color : undefined }} />
+                      <BadgeIcon icon={opt.id} size={15} style={{ color: form.icon === opt.id ? form.color : undefined }} />
                       <span className="truncate max-w-full">{opt.label}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              <label className="flex items-center gap-3 p-3 rounded-xl bg-[#0f172a] border border-[#7c3aed20] cursor-pointer">
+              <label className="flex items-center gap-3 p-3 rounded-lg bg-[#080b14] border border-[#1e293b] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.is_active}
                   onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
                   className="w-4 h-4 accent-[#7c3aed]"
                 />
-                <span className="text-sm font-bold text-white">Badge actif et débloquable par les étudiants</span>
+                <span className="text-xs font-medium text-white">Badge actif et débloquable par les étudiants</span>
               </label>
             </div>
 
-            <div className="p-6 border-t border-[#7c3aed15] flex gap-3">
+            <div className="px-6 py-4 border-t border-[#1e293b] flex items-center justify-end gap-3 bg-[#0d1220]">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="flex-1 py-3 bg-[#0f172a] border border-[#7c3aed20] text-[#cbd5e1] rounded-xl font-black uppercase tracking-widest text-xs"
+                className="px-4 py-2.5 bg-[#080b14] border border-[#1e293b] text-[#cbd5e1] rounded-xl font-semibold text-sm"
               >
                 Annuler
               </button>
@@ -573,9 +553,9 @@ export const AdminBadges: React.FC = () => {
                 type="button"
                 disabled={submitting}
                 onClick={handleSave}
-                className="flex-[2] py-3 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-black uppercase tracking-widest text-xs shadow-lg shadow-[#7c3aed]/20 disabled:opacity-50"
+                className="px-5 py-2.5 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-semibold text-sm disabled:opacity-50"
               >
-                {submitting ? 'Enregistrement...' : editingBadge ? 'Mettre à jour' : 'Créer le Badge'}
+                {submitting ? 'Enregistrement...' : editingBadge ? 'Mettre à jour' : 'Créer le badge'}
               </button>
             </div>
           </div>

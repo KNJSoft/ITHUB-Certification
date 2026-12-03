@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { adminService } from '../../api/services';
 import { PlatformSettings } from '../../api/types';
-import { Settings as SettingsIcon, Save, CheckCircle } from 'lucide-react';
+import { Save, CheckCircle } from 'lucide-react';
 
 export const AdminSettings: React.FC = () => {
   const [form, setForm] = useState<PlatformSettings>({
@@ -65,36 +65,32 @@ export const AdminSettings: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="w-12 h-12 border-4 border-[#7c3aed] border-t-transparent rounded-full animate-spin" />
+      <div className="max-w-4xl mx-auto space-y-6" aria-busy="true" aria-label="Chargement des paramètres">
+        <div className="h-12 w-72 bg-[#161f33] rounded-lg animate-pulse" />
+        <div className="h-96 bg-[#0f1524] border border-[#1e293b] rounded-xl animate-pulse" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-[#7c3aed]/15 rounded-lg border border-[#7c3aed]/25">
-            <SettingsIcon className="text-[#a78bfa]" size={20} />
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
-            Paramètres
-          </h1>
-        </div>
-        <p className="text-[#94a3b8] text-sm sm:text-base font-medium">
+    <div className="max-w-4xl mx-auto space-y-6">
+      <header className="pb-5 border-b border-[#1e293b]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          Paramètres
+        </h1>
+        <p className="text-[#94a3b8] text-sm mt-1">
           Configurez les paramètres globaux et les valeurs par défaut des nouveaux quiz.
         </p>
       </header>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
+        <div role="alert" className="bg-red-500/10 border border-red-500/25 text-red-400 px-4 py-3 rounded-xl text-sm font-medium">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+        <div role="status" className="bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
           <CheckCircle size={16} />
           <span>{success}</span>
         </div>
@@ -102,23 +98,21 @@ export const AdminSettings: React.FC = () => {
 
       <form
         onSubmit={handleSave}
-        className="bg-[#0a0f1d] border border-[#7c3aed20] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6"
+        className="bg-[#0f1524] border border-[#1e293b] rounded-xl p-6 space-y-6"
       >
-        <div className="pb-4 border-b border-[#7c3aed15] flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-black text-white uppercase tracking-wider">
-            Configuration de la plateforme
-          </h2>
+        <div className="pb-4 border-b border-[#1e293b] flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-white">Configuration de la plateforme</h2>
           {form.updated_at && (
-            <span className="text-xs text-[#94a3b8]">
+            <span className="text-xs text-[#94a3b8] font-mono tabular-nums">
               Dernière mise à jour : {new Date(form.updated_at).toLocaleString('fr-FR')}
             </span>
           )}
         </div>
 
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="divide-y divide-[#1e293b]">
+          <div className="py-4 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-platform-name" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-platform-name" className="text-sm font-semibold text-white block">
                 Nom de la plateforme
               </label>
               <p className="text-xs text-[#94a3b8]">Affiché dans les notifications et communications.</p>
@@ -129,13 +123,13 @@ export const AdminSettings: React.FC = () => {
               required
               value={form.platform_name}
               onChange={(e) => setForm({ ...form, platform_name: e.target.value })}
-              className="w-full sm:w-72 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm"
+              className="w-full sm:w-72 bg-[#080b14] border border-[#1e293b] px-3.5 py-2.5 rounded-lg text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-sm"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-support-email" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-support-email" className="text-sm font-semibold text-white block">
                 Email de support
               </label>
               <p className="text-xs text-[#94a3b8]">Adresse de contact et de support technique.</p>
@@ -146,16 +140,16 @@ export const AdminSettings: React.FC = () => {
               required
               value={form.support_email}
               onChange={(e) => setForm({ ...form, support_email: e.target.value })}
-              className="w-full sm:w-72 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-sm"
+              className="w-full sm:w-72 bg-[#080b14] border border-[#1e293b] px-3.5 py-2.5 rounded-lg text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-sm"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-min-score" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-min-score" className="text-sm font-semibold text-white block">
                 Seuil de réussite par défaut (%)
               </label>
-              <p className="text-xs text-[#94a3b8]">Score minimum requis lors de la création d'un quiz.</p>
+              <p className="text-xs text-[#94a3b8]">Score minimum requis lors de la création d&apos;un quiz.</p>
             </div>
             <div className="relative w-24">
               <input
@@ -171,20 +165,20 @@ export const AdminSettings: React.FC = () => {
                     default_min_score_percentage: Math.min(100, Math.max(1, parseInt(e.target.value, 10) || 1)),
                   })
                 }
-                className="w-full bg-[#0f172a] border border-[#7c3aed25] pl-3 pr-7 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+                className="w-full bg-[#080b14] border border-[#1e293b] pl-3 pr-7 py-2 rounded-lg text-white font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-center text-sm"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94a3b8] font-black text-xs pointer-events-none">
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94a3b8] text-xs pointer-events-none">
                 %
               </span>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-max-attempts" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-max-attempts" className="text-sm font-semibold text-white block">
                 Tentatives par défaut
               </label>
-              <p className="text-xs text-[#94a3b8]">Nombre d'essais pré-rempli pour chaque nouveau quiz.</p>
+              <p className="text-xs text-[#94a3b8]">Nombre d&apos;essais pré-rempli pour chaque nouveau quiz.</p>
             </div>
             <input
               id="settings-max-attempts"
@@ -198,16 +192,16 @@ export const AdminSettings: React.FC = () => {
                   default_max_attempts: Math.max(1, parseInt(e.target.value, 10) || 1),
                 })
               }
-              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+              className="w-24 bg-[#080b14] border border-[#1e293b] px-3 py-2 rounded-lg text-white font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-center text-sm"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-timer" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-timer" className="text-sm font-semibold text-white block">
                 Durée par défaut (minutes)
               </label>
-              <p className="text-xs text-[#94a3b8]">Chronomètre pré-rempli lors de la création d'un examen.</p>
+              <p className="text-xs text-[#94a3b8]">Chronomètre pré-rempli lors de la création d&apos;un examen.</p>
             </div>
             <input
               id="settings-timer"
@@ -221,16 +215,16 @@ export const AdminSettings: React.FC = () => {
                   default_timer_minutes: Math.max(1, parseInt(e.target.value, 10) || 1),
                 })
               }
-              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+              className="w-24 bg-[#080b14] border border-[#1e293b] px-3 py-2 rounded-lg text-white font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-center text-sm"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-4 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <label htmlFor="settings-validity" className="text-sm font-black text-white uppercase block">
+              <label htmlFor="settings-validity" className="text-sm font-semibold text-white block">
                 Validité par défaut (heures)
               </label>
-              <p className="text-xs text-[#94a3b8]">Durée d'ouverture avant expiration automatique.</p>
+              <p className="text-xs text-[#94a3b8]">Durée d&apos;ouverture avant expiration automatique.</p>
             </div>
             <input
               id="settings-validity"
@@ -244,19 +238,19 @@ export const AdminSettings: React.FC = () => {
                   default_validity_hours: Math.max(1, parseInt(e.target.value, 10) || 1),
                 })
               }
-              className="w-24 bg-[#0f172a] border border-[#7c3aed25] px-4 py-2.5 rounded-xl text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/40 text-center text-sm"
+              className="w-24 bg-[#080b14] border border-[#1e293b] px-3 py-2 rounded-lg text-white font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-[#7c3aed]/50 text-center text-sm"
             />
           </div>
         </div>
 
-        <div className="pt-4 border-t border-[#7c3aed15] flex justify-end">
+        <div className="pt-4 border-t border-[#1e293b] flex justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white px-7 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-[#7c3aed]/25 disabled:opacity-50"
+            className="inline-flex items-center gap-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors shadow-md shadow-[#7c3aed]/20 disabled:opacity-50"
           >
             <Save size={15} />
-            {saving ? 'Enregistrement...' : 'Enregistrer les modifications'}
+            <span>{saving ? 'Enregistrement...' : 'Enregistrer les modifications'}</span>
           </button>
         </div>
       </form>
