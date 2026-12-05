@@ -1,6 +1,6 @@
 {
   "name": "IT HUB Certification",
-  "description": "Plateforme de micro-certification IT HUB avec portails étudiant et administrateur, gestion des quiz et téléchargement d'attestations.",
+  "description": "Rejoignez la communauté tech IT HUB : testez vos compétences après nos Meets, débloquez des badges et obtenez vos attestations officielles vérifiables par QR.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
